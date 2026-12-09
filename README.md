@@ -1,191 +1,303 @@
-﻿# CLS — Continual Learning System
+﻿# CLS — language model runtime, trainer and SDK
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Language: C/C++](https://img.shields.io/badge/Language-C%2FC%2B%2B-blue.svg)]()
-[![Model format: .cls](https://img.shields.io/badge/Model%20format-.cls-informational.svg)]()
+CLS is a native C/C++ language-model runtime. It loads a self-describing model
+container (`.cls`), runs a decoder-only Transformer on the CPU, trains the same
+model from a text dataset, and exposes the whole lifecycle through a stable C
+ABI that can be consumed from C, C++ and other languages.
 
-**CLS (Continual Learning System)**, metin tabanlı yapay zeka modellerinde bilgiyi tek bir büyük modeli her seferinde baştan eğitmek yerine, **bağımsız uzmanlık blokları** olarak saklamayı ve güncellemeyi hedefleyen deneysel bir **C/C++ AI motoru** projesidir.
+The project keeps the original "continual learning / expert blocks" idea in the
+model format: the CLS3 expert table can describe named parameter blocks before
+the training code that uses them is complete. Everything else in this
+repository — CLI, logs, errors, comments and documentation — is English.
 
-> **Durum (güncel):** `train`, byte-bigram tablosuna ek olarak UTF-8 codepoint tabanlı küçük bir Elman RNN'i (embedding, tanh recurrent state, softmax ve backpropagation) eğitir. `run` bu RNN ağırlıklarını kullanır; `chat` eğitimdeki `User:` / `Assistant:` örneklerinden yanıt seçer ve temel aritmetiği hesaplar. `update` aynı hash'li payload'ları tekrar kullanır; `diff` blokları karşılaştırır. İsteğe bağlı AVX2/AVX-512 kernel'leri ve Windows D3D12 compute merge yolu vardır. Bu küçük RNN bir Transformer veya genel amaçlı büyük dil modeli değildir; serbest üretimin kalitesi TrainingSet boyutuyla sınırlıdır.
-
-## Platform durumu
-
-- Windows: bu çalışma ortamında derleme, test ve D3D12 GPU yolu doğrulanabilir.
-- Linux/macOS: POSIX salt-okunur `mmap` ve taşınabilir C++ CPU yolu kaynakta bulunur; Linux/macOS derlemesi bu oturumda doğrulanmadı.
-- WebAssembly: Emscripten dosya sistemi için sahipli salt-okunur buffer yolu ve bellek büyümesi ayarı vardır; Emscripten SDK bulunmadığı için derlenip test edilmedi.
-- AVX2/AVX-512 yalnız x86 hedeflere ayrı derlenir ve çalışma anında CPU/OS özellikleri kontrol edilir.
-
-## Temel hedefler
-
-- **C/C++ tabanlı motor:** Inference/eğitim/tensör işlerinin yerel C/C++ ile yapılması; çalışma zamanında PyTorch/TensorFlow bağımlılığı olmaması.
-- **Her CPU’da çalışma (zorunlu):** Taşınabilir CPU baseline her x64 CPU’da çalışır.
-- **Her uyumlu GPU’da çalışma (opsiyonel, Windows öncelik):** Direct3D 12 compute destekli GPU’larda hızlandırma; destek yoksa/yetersizse otomatik CPU fallback. (Belirli hız garantisi yoktur.)
-- **En az RAM:** `model.cls` tamamen RAM’e yüklenmez; yalnız aktif bloklar read-only `mmap` ile erişilir. Fiziksel sayfalama OS kontrolündedir.
-- **Düşük SSD yazma:** Inference sırasında CLS model dosyasına yazmaz. Update yeni bir atomik konteyner yazar ve değişmeyen payload'ları yeniden kullanır; dosyanın tamamı geçici hedefe yazılır.
-- **Tek model dosyası:** Çekirdek + indeks + uzmanlık blokları `model.cls` içinde.
-- **Bağımsız uzmanlık blokları:** `All/<Kategori>` bazlı ayrı ağırlık blokları; değişmeyen kategori payload'ları güncellemede yeniden kullanılır.
-- **Runtime donanım seçimi:** CPU özellikleri çalışma anında algılanır; AVX2/AVX-512 yalnız destek + ayrı derlenmiş kernel varsa seçilir.
-
-## Mevcut uygulama (MVP)
-
-- `cls scan --dataset <path>`: `TrainingSet/Core` ve `TrainingSet/All` altındaki `.txt` dosyalarını deterministik tarar.
-- `cls build --dataset <path> --output <model.cls>`: taranan veriden `CLS2` konteyneri üretir (manifest + core + kategori blokları). (Ham veri konteyneri.)
-- `cls train --dataset <path> --output <model.cls>`: kategori başına byte-bigram (`Weights/<kategori>`) ve boşluk koruyan UTF-8 kelime-token Elman RNN (`Neural/<kategori>`) eğitir. Eski codepoint `RNN1` blokları da okunur.
-- Varsayılan model adı `n0lanv3`, varsayılan çıktı `n0lanv3.cls`; RNN eğitimini `--hidden`, `--vocab`, `--epochs` ile ayarlayabilirsin.
-- Tekrarlanabilir eğitim ayarları [n0lanv3.train.toml](n0lanv3.train.toml) dosyasındadır. `cls train --config n0lanv3.train.toml` yükler; CLI seçenekleri config değerlerini geçersiz kılar.
-- `cls update --model <existing.cls> --dataset <path> [--output <new.cls>]`: yeni adayı eğitir, hash'i aynı blokların payload'larını taban modelden alır ve checksum doğrulamalı dosyayı atomik değiştirir. Tek dosya atomik olarak yeniden yazılır; bu, SSD'ye yalnız değişen byte'ların yazılacağı garantisi değildir.
-- `cls inspect --model <model.cls>`: header/blok tablosu/checksum doğrular ve listeler (read-only).
-- `cls diff --model <old.cls> --against <new.cls>`: blokları hash ile `SAME`, `CHANGED`, `ADDED`, `REMOVED` olarak karşılaştırır.
-- `cls run --model <model.cls> --prompt <text> [--max-bytes N] [--backend auto|cpu|gpu]`: UTF-8 token'larını üretilirken ekrana akıtır; `--temperature`, `--top-k` ve `--think` seçenekleri vardır. RNN inference şu an CPU'dadır ve küçük veriyle üretilen metin tutarsız olabilir.
-- `cls chat --model <model.cls> --prompt <text> [--think]`: eğitimdeki en benzer konuşma çiftinden yanıt seçer; `+ - * /` ve parantezli temel matematik ifadelerini hesaplar. `--think`, hesaplama adımlarını veya yanıt eşleştirme açıklamasını gösterir; bilinç/LLM akıl yürütmesi değildir.
-- `cls reason --premise "All cats are mammals; Felix is a cat" --query "Is Felix a mammal?" [--think]`: konuşma örneklerinden bağımsız, desteklenen kategorik öncüllerden çıkarım yapar; öncüller desteklemiyorsa sonuç uydurmaz.
-- `cls service --message "[service] translate-to-en: Günaydın"`: `[service]` mesaj protokolüyle çevrimdışı Türkçe/İngilizce ifade sözlüğünü çağırır. Bu küçük sözlük servisidir, genel amaçlı makine çevirisi değildir.
-- `libcls.h`: C ABI ile uygulamalar shared `libcls.so`/`libcls.dll` üzerinden config ile eğitim, oturum açma ve UTF-8 token callback akışı kullanabilir. Emscripten statik SDK çıktısı üretir.
-- `cls bench --model <model.cls> --backend auto|cpu|gpu`: 5 ısınma ve 40 inference örneğinde ortalama/p95 gecikme, UTF-8 byte/s ve process peak working set ölçer; ayrıca eşit boyutlu Core/uzman merge işini CPU SIMD ve Windows D3D12 üzerinde kıyaslar. RNN inference CPU-only'dir.
-
-### Modüler dizin yapısı
-
-```text
-CLS/
-├─ CMakeLists.txt
-├─ README.md
-├─ include/cls/
-│  ├─ backend.hpp      # CPU özellik algılama / backend seçimi
-│  ├─ format.hpp       # CLS2 header/block/footer + hash
-│  ├─ mmap.hpp         # read-only mmap arayüzü
-│  ├─ model.hpp        # model build/train/inspect API
-│  ├─ ngram.hpp        # model training, router, bigram/RNN inference API
-│  ├─ native_rnn.hpp   # UTF-8 Elman RNN train/inference API
-│  ├─ chat.hpp         # örnek tabanlı sohbet + temel matematik
-│  ├─ tokenizer.hpp    # UTF-8 codepoint encoder/decoder
-│  ├─ d3d12_backend.hpp # D3D12 compute + local memory budget
-│  └─ scanner.hpp      # TrainingSet tarayıcı API
-├─ src/
-│  ├─ backend/         # backend.cpp + (opsiyonel) kernels_avx2/avx512.cpp
-│  ├─ cli/             # main.cpp (CLI)
-│  ├─ core/            # model.cpp, ngram.cpp, scanner.cpp
-│  └─ io/              # mmap.cpp
-├─ tests/
-│  └─ test_main.cpp
-└─ TrainingSet/        # (kullanıcı verisi; depoda zorunlu değil)
-   ├─ Core/
-   └─ All/
+```
+runtime → model → context → session → generate
 ```
 
-> Not: Kaynak ağacı hâlâ `core/` altında toplanmış durumda; ileride `src/engine/` eklenebilir.
+## Status
 
-## TrainingSet formatı
+| Area | State |
+| --- | --- |
+| CLS3 container (metadata, tokenizer, tensors, experts, checksums) | Implemented |
+| Byte-level BPE tokenizer with training | Implemented |
+| CPU Transformer (RMSNorm, RoPE, causal MHA, GELU MLP) | Implemented |
+| Explicit forward/backward, AdamW, clipping, checkpoints | Implemented |
+| Sampler (temperature, top-k, top-p, min-p, repetition penalty) | Implemented |
+| AVX2/FMA and AVX-512 kernels with runtime dispatch | Implemented |
+| Persistent D3D12 compute backend (matmul + self-test) | Implemented |
+| C ABI shared library and static library | Implemented |
+| CPU model inference in the SDK | Implemented |
+| GPU layer offload for full inference | Not yet; CPU is the inference path |
+| KV cache / batched inference / multi-threaded training | Not yet |
+| Q8/Q4 weight storage | Not yet (F16/BF16 can be read and converted) |
 
-```text
-TrainingSet/
-├─ Core/                      # Zorunlu: ortak çekirdek veriler
-│  ├─ dil_bilgisi/ornek.txt
-│  └─ ...
-└─ All/                       # Zorunlu: kategori bazlı uzmanlık verileri
-   ├─ Python/                 # Uzmanlık bloğu
-   │  └─ *.txt
-   └─ Cpp_Sistem/
-      └─ *.txt
+The D3D12 backend is real and verified by `cls doctor --gpu-test`, but it is a
+compute-backend milestone, not a full GPU inference engine. Model execution in
+this version is CPU-only.
+
+## Requirements
+
+- CMake 3.20+
+- A C++20 compiler with `<format>` support (tested with GCC 16.2 and MinGW;
+  MSVC 19.30+ is expected to work)
+- Windows: D3D12/DXGI headers for the GPU backend (Windows SDK). Set
+  `-DCLS_ENABLE_D3D12=OFF` to build without it.
+- No third-party runtime dependencies.
+
+## Build
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
 ```
 
-Kurallar:
-- Yalnız `Core` ve `All` kökleri işlenir.
-- Yalnız `.txt` dosyaları (ilk sürüm).
-- Özyinelemeli tarama, deterministik sıralama (`kategori + relative_path`).
-- UTF-8 baytları korunur (tokenizer/öğrenme sonraki aşama).
-
-## Model dosyası (CLS2) — MVP
-
-`model.cls` şu bölümleri içerir:
-
-- **Header:** magic `CLS2`, sürüm, dosya boyutu, blok tablosu konumu.
-- **Block table:** her blok için `id`, `kind` (Core/Expert/Metadata), `dtype`, `offset`, `size`, `content_hash`, `name`.
-- **Payload:** blok verileri (64B hizalama ile).
-- **Footer:** bütün dosya checksum (FNV-1a tabanlı, MVP).
-
-Bu format taşınabilirlik için sabit boyutlu struct’lar kullanır; ileride sürümleme ile genişletilecektir.
-
-## Bellek/SSD politikası (hedef + mevcut)
-
-- **Inference/read yolu:** dosya yalnız `GENERIC_READ + FILE_SHARE_READ` / `PAGE_READONLY` / `FILE_MAP_READ` ile açılır (Windows). CLS model dosyasına yazmaz.
-- **RAM:** yalnız ihtiyaç duyulan bloklar map’lenir/okunur; tam dosya yükleme yok.
-- **Güncelleme (plan):** geçici dosya -> doğrulama/checksum -> atomik replace; başarısızlıkta eski model kalır.
-- **Not:** OS swap/pagefile davranışı CLS dışındadır; “CLS modele yazmaz” ile “OS hiç disk yazmaz” aynı şey değildir.
-
-## CPU/GPU performans stratejisi (plan)
-
-- **CPU:** baseline C++20 + thread pool + cache blocking + buffer reuse. AVX2/AVX-512 ayrı derlenen kernel’ler; runtime dispatch.
-- **GPU (Windows):** D3D12 compute + HLSL, buffer/fence/barrier yönetimi, VRAM bütçesi/LRU.
-- **Dispatcher:** `T_gpu = upload + launch + compute + sync` maliyetine göre CPU/GPU seçimi; küçük iş CPU’da kalır.
-- **Düşük RAM:** FP16/Q8/Q4 depolama (plan), arena/workspace reuse, küçük sabit durum (state), aktif expert LRU.
-
-Bu maddeler hedef/plan içerir; ölçüm yoksa hız iddiası yoktur.
-
-## Derleme
-
-### Windows (önerilen: MSVC)
+Windows with MinGW:
 
 ```powershell
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+cmake --build build -j 8
 ```
 
-### Windows (MSYS2/MinGW g++ ile)
+Run the tests:
 
-```powershell
-cmake -S . -B build-mingw -G "MinGW Makefiles"
-cmake --build build-mingw -j
-ctest --test-dir build-mingw --output-on-failure
+```sh
+ctest --test-dir build --output-on-failure
 ```
 
-İsteğe bağlı (ileride kernel eklendiğinde):
+Build products:
 
-```powershell
-cmake -S . -B build-avx2 -G "MinGW Makefiles" -DCLS_ENABLE_AVX2=ON
+- `build/cls.exe` — command-line runtime and trainer
+- `build/cls.dll` + import library — shared SDK (`libcls.h`)
+- `libcls.a` — static SDK (define `CLS_STATIC` when linking)
+- `libcls_core.a` — internal engine archive
+
+CMake options:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `CLS_BUILD_TESTS` | `ON` | Build `cls_tests` and `cls_api_tests` |
+| `CLS_BUILD_EXAMPLES` | `ON` | Build the C SDK example |
+| `CLS_ENABLE_AVX2` | `ON` | Build AVX2/FMA kernels as a separate object |
+| `CLS_ENABLE_AVX512` | `OFF` | Build AVX-512 kernels as a separate object |
+| `CLS_ENABLE_D3D12` | `ON` | Build the D3D12 backend on Windows |
+
+There are no default model names, no hidden config files and no magic
+environment variables required. Every training parameter is passed explicitly.
+
+## Quick start
+
+Train a tokenizer and a small Transformer from a text directory:
+
+```sh
+cls train examples/data --output build/demo.cls \
+  --vocab 512 --context 64 --embd 64 --heads 4 --layers 2 --ffn 128 \
+  --epochs 200 --batch 8 --lr 0.001
 ```
 
-## Hızlı başlangıç (MVP)
+Generate text:
 
-```powershell
-# 1) Örnek dataset tara
-.\build-ninja\cls.exe scan --dataset .\TrainingSet
-
-# 2) n0lanv3'ü tekrarlanabilir eğitim profiliyle eğit
-.\build-ninja\cls.exe train --config .\n0lanv3.train.toml
-
-# 3) Modeli doğrula/incele (read-only)
-.\build-ninja\cls.exe inspect --model .\n0lanv3.cls
-
-# 4) Metin üret (salt okunur)
-.\build-ninja\cls.exe run --model .\n0lanv3.cls --prompt "Python" --max-bytes 200
-
-# 5) Backend seçimi / bench
-.\build-ninja\cls.exe bench --model .\n0lanv3.cls --backend auto
-.\build-ninja\cls.exe run --model .\n0lanv3.cls --prompt "8+8" --backend cpu
-.\build-ninja\cls.exe service --message "[service] translate-to-en: Günaydın"
+```sh
+cls run build/demo.cls --prompt "The runtime" --max-tokens 64 --temp 0.7 --top-k 40
 ```
 
-## Yol haritası
+Inspect the model container:
 
-- [x] Modüler CMake + CLI iskeleti
-- [x] `TrainingSet` deterministik tarayıcı (`Core` + `All`, `.txt`)
-- [x] Read-only mmap (Windows/POSIX arayüzü)
-- [x] CLS2 temel konteyner (header/block table/footer/checksum) + inspect
-- [x] CPU backend algılama ve güvenli fallback
-- [x] Byte-bigram MVP: `train` (istatistik öğrenimi) + `run` (salt-okunur metin üretimi) + router (blok seçimi)
-- [x] Atomik `update` (hash'i aynı blok payload'larını taban modelden yeniden kullanır)
-- [x] Transformer bağımsız CLS Native Elman RNN eğitimi/inference (küçük prototip)
-- [ ] Büyük ölçekli eğitim, konuşma kalitesi ve Transformer mimarisi
-- [x] UTF-8 codepoint tokenizer/encoder (öğrenilmiş subword tokenizer değil)
-- [x] Basit uzman router/core fusion (legacy bigram path) ve blok hash diff
-- [x] AVX2/AVX-512 saturating merge kernel'leri (runtime-gated, isteğe bağlı build)
-- [x] Windows D3D12 compute merge + VRAM bütçe kontrolü (LRU cache yok)
-- [x] Basit CPU/GPU maliyet tahmini (sabit başlangıç maliyetleri; donanıma göre kalibrasyon yok)
-- [x] CPU benchmark (working set, latency, generated byte/s)
-- [x] Core/uzman merge için ölçümlü CPU/GPU benchmark karşılaştırması
-- [ ] Benchmark'tan otomatik CPU/GPU maliyet kalibrasyonu ve RNN GPU inference
+```sh
+cls inspect build/demo.cls
+cls inspect build/demo.cls --json
+cls tokenize build/demo.cls --text "the runtime" --json
+cls detokenize build/demo.cls --ids 4,5,6
+```
 
-## Lisans
+Measure throughput:
 
-Bu proje MIT Lisansı kapsamındadır. Ayrıntılar için [`LICENSE`](LICENSE) dosyasına bakın.
+```sh
+cls bench build/demo.cls --prefill 64 --decode 64
+cls bench build/demo.cls --backend gpu --json
+```
+
+Probe the machine and verify the GPU path:
+
+```sh
+cls doctor
+cls doctor --gpu-test
+```
+
+Use debug or trace logging when something is wrong:
+
+```sh
+cls --debug run build/demo.cls --prompt "hello"
+cls --trace bench build/demo.cls
+cls --json-logs train examples/data --output build/demo.cls --epochs 1
+```
+
+Logs go to stderr with a `[Service:Subservice]` tag; generated text and JSON
+results go to stdout. See [docs/cli.md](docs/cli.md) for the full command
+reference.
+
+## Training
+
+`cls train <dataset>` accepts a single file or a directory tree. Supported
+extensions are `.txt`, `.md`, `.markdown`, `.jsonl`, `.json` and `.csv`; files
+are read as UTF-8 text. The tokenizer is trained first, then the model.
+
+Training pipeline:
+
+1. Learn byte-level BPE merges until the target vocabulary size is reached.
+2. Encode every file, prepending BOS and appending EOS.
+3. Split a small tail of the token stream for evaluation unless `--eval-split 0`.
+4. Build windows of `--context` tokens with `--stride` (default half context).
+5. Shuffle windows each epoch, run batches, clip gradients and update AdamW.
+6. Decay the learning rate with a short warmup and a cosine schedule.
+7. Optionally save per-epoch checkpoints with `--checkpoint-dir`.
+8. Write the final model atomically (temporary file + rename).
+
+`--resume <model.cls>` continues with the architecture and tokenizer stored in
+an existing model. Only model weights are restored; optimizer moments restart
+at zero in this version.
+
+Training is single-process and single-threaded. `--threads > 1` is accepted for
+forward compatibility but is ignored with a warning.
+
+Small datasets overfit quickly. The included `examples/data/sample.txt` is a
+smoke-test corpus, not a quality benchmark. Evaluation loss can look worse than
+training loss because the held-out tail is tiny.
+
+## Model format
+
+CLS3 is a self-describing, 64-byte-aligned, mmap-friendly container:
+
+- fixed header and footer with magic, version and file checksum
+- section directory: metadata, tokenizer, tensor table, tensor data, experts
+- per-section and per-tensor FNV-1a 64 checksums
+- little-endian integers, bounded ranks and counts, no trust in file sizes
+- tensor names, dtype, shape, offset, size and hash in the table
+- BPE tokenizer serialized as its own versioned section
+- expert table for continual-learning blocks (core / LoRA-style records)
+
+`VerifyMode::Header` validates structure and the footer/header checksum;
+`VerifyMode::Full` re-hashes the directory, every section and every tensor.
+See [docs/format.md](docs/format.md) for the byte-level layout.
+
+## SDK
+
+The SDK is available as a shared library (`cls.dll` / `libcls.so`) and as a
+static library. The header is [`include/cls/libcls.h`](include/cls/libcls.h).
+
+```c
+#include "cls/libcls.h"
+
+char error[512];
+cls_runtime_options options = {0};
+options.struct_size = sizeof(options);
+options.log_level = CLS_LOG_INFO;
+
+cls_runtime* runtime = cls_runtime_create(&options, error, sizeof(error));
+cls_model* model = cls_model_load(runtime, "model.cls", NULL, error, sizeof(error));
+
+cls_context* context = cls_context_create(model, NULL, error, sizeof(error));
+cls_session* session = cls_session_create(context, NULL, error, sizeof(error));
+
+cls_generate_options generate = {0};
+generate.struct_size = sizeof(generate);
+generate.prompt = "Once upon a time";
+generate.max_tokens = 64;
+int generated = cls_session_generate(session, &generate, on_token, NULL, error, sizeof(error));
+
+cls_session_destroy(session);
+cls_context_destroy(context);
+cls_model_destroy(model);
+cls_runtime_destroy(runtime);
+```
+
+Key properties:
+
+- C ABI, `extern "C"`, no C++ types in the header
+- `struct_size` on every input/output struct for forward compatibility
+- explicit error buffer on operations that can fail
+- log callback with level, service tag and message
+- service-bus registration for host-defined channels
+- streaming token callback with token id, bytes and flags
+- session cancellation and reset
+- deterministic sampler seed
+
+See [docs/sdk.md](docs/sdk.md) and [`examples/c/sdk_example.c`](examples/c/sdk_example.c).
+
+## Logging
+
+Every message is tagged as `[Service:Subservice]`:
+
+```
+[Core:Loader] loading build/demo.cls
+[Core:Loader] format=CLS3 version=1 size=522.7 KiB tensors=19 experts=0
+[Model:Load] loaded transformer weights (131392 parameters)
+[Core:Session] context=64 backend=cpu
+[Session:Generate] generated=64 time=23.1 ms tok/s=2770.56
+```
+
+Levels: `error`, `warn`, `info`, `debug`, `trace`. `--debug` adds backend
+resolution, capability probes, tensor/weight statistics and GPU residency.
+`--trace` adds per-forward shapes and sampler decisions. `--json-logs` emits one
+JSON object per line on stderr.
+
+## Performance
+
+- Matmul, backward-input and backward-weight kernels have AVX2/FMA paths;
+  `CLS_ENABLE_AVX512` adds AVX-512F matmul/vector paths. Selection is gated by
+  CPUID and XCR0, not by build-time assumptions.
+- The D3D12 backend creates device, queue, allocator, command list, fence, root
+  signature, pipeline state and buffers once, then reuses them for every
+  dispatch. `cls bench --backend gpu` reports a 512×512×2048 matmul benchmark.
+- Inference currently recomputes the full prefix for each generated token; a KV
+  cache is the next major CPU performance step.
+- Example numbers on an Intel i7-14650HX (release build, demo 131k-parameter
+  model): about 2.7k generated tokens/s at 64-token context, and about 5.5
+  GFLOP/s on the integrated UHD GPU for the 512×512×2048 matmul. These are
+  observations, not guarantees.
+
+## Repository layout
+
+```
+include/cls/        public engine and SDK headers
+src/runtime/        logging, service bus, utilities, capability probe
+src/model/          CLS3 reader/writer, checksums, mmap
+src/tokenizer/      byte-level BPE
+src/engine/         ops, sampler, transformer forward/backward/training
+src/backends/cpu/   AVX2 / AVX-512 kernels, GPU stub
+src/backends/d3d12/ persistent D3D12 compute backend
+src/api/            C ABI implementation
+src/cli/            command-line interface
+tests/              engine and SDK tests
+examples/           C SDK example and sample corpus
+docs/               CLI, format and SDK documentation
+legacy/             pre-rewrite sources kept for reference only
+```
+
+`legacy/` is not part of the build. It is kept so that old models and
+experiments can be studied or converted later.
+
+## Roadmap
+
+- M2: KV cache, batched prefill, multi-threaded matmul, Q8/Q4 storage.
+- M3: GPU tensor residency and layer offload for full inference, not just matmul.
+- M4: ABI hardening, packaging, more language bindings, streaming API polish.
+- M5: continual-learning expert training, routing and checkpoint merging.
+
+## Limitations and risks
+
+- The model is intentionally small. Quality depends on data, model size and
+  compute; this is a runtime project, not a pretrained model distribution.
+- No KV cache means decode cost grows with context length.
+- GPU inference is not implemented. `--backend gpu` is honest about falling
+  back to CPU for `run`.
+- F32 is the only tensor type written by the model writer. F16/BF16 are read
+  and converted; Q8/Q4 are rejected.
+- Training state (Adam moments, optimizer step, RNG) is not serialized.
+- FNV-1a is a fast integrity check, not a cryptographic signature.
+- The format and ABI are versioned, but the project is still pre-2.0; breaking
+  container changes will bump the CLS3 version.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
