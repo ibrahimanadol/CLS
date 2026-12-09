@@ -100,8 +100,26 @@ $chatCheckpointDir = Join-Path $checkpointRoot "chat"
 function Invoke-LoggedCli([string[]] $Arguments, [string] $LogPath) {
     Write-Host ""
     Write-Host ("Running: cls " + ($Arguments -join " "))
-    & $cliPath @Arguments 2>&1 | Tee-Object -FilePath $LogPath
-    $exitCode = $LASTEXITCODE
+    $savedErrorActionPreference = $ErrorActionPreference
+    try {
+        # PowerShell 5.1 turns native stderr lines into ErrorRecords. CLS uses
+        # stderr for ordinary logs, so keep those records from aborting a run.
+        $ErrorActionPreference = "Continue"
+        & $cliPath @Arguments 2>&1 |
+            ForEach-Object {
+                if ($_ -is [System.Management.Automation.ErrorRecord]) {
+                    $_.Exception.Message
+                }
+                else {
+                    $_
+                }
+            } |
+            Tee-Object -FilePath $LogPath
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $savedErrorActionPreference
+    }
     if ($exitCode -ne 0) {
         throw "CLS exited with code $exitCode. See log: $LogPath"
     }
