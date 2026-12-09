@@ -25,6 +25,16 @@ Core/
 Files are UTF-8 `.txt`. The trainer reads every file in the tree, so new files
 or subdirectories are picked up automatically.
 
+### Wikipedia supplement
+
+`Core/Wikipedia/` adds 74 curated English Wikipedia article extracts across
+science, mathematics, health, technology, geography, history, society and
+English. The text is cleaned into plain prose and shortened for training;
+it supplements rather than replaces the concise instructional material above.
+The source manifest, article history links, license notes and refresh script
+are in `Wikipedia/`. Review [Wikipedia/SOURCES.md](Wikipedia/SOURCES.md) before
+redistributing the corpus.
+
 ## Chat - dialogue behaviour
 
 `Chat/` is a small instruction set. Examples are separated by a blank line and
@@ -57,6 +67,10 @@ cls train TrainingSet/Chat --output models/N0lanV3.cls \
   --resume models/N0lanV3-base.cls --chat-format user-assistant \
   --epochs 20 --batch 8 --lr 0.00005
 ```
+
+The `All/` folder is retained as a reserved aggregate location. Train from
+`Core/` for knowledge or `Chat/` for dialogue; do not copy the same files into
+`All/`, since training the parent tree would then duplicate examples.
 
 The Chat pass must use `--chat-format user-assistant`; otherwise the role
 prefixes are treated as ordinary prose. The resulting model stores the chat

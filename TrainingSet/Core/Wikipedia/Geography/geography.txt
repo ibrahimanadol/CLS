@@ -1,0 +1,84 @@
+Geography
+
+Study of Earth's spatial information
+Cartography
+Computer cartography
+Web mapping
+Geochronology
+Geographic information system
+Distributed GIS
+Internet GIS
+Web GIS
+Geologic modelling
+Geomathematics
+Geostatistics
+Geovisualization
+Global Positioning System
+Hydrography
+Map algebra
+Participant observation
+Photogrammetry
+Remote Sensing
+Statistical survey
+Surveying
+Land change modeling
+Ethnography
+Geopoetics
+Interview (research)
+Survey (human research)
+Philosophy of geography
+Behavioral
+Critical
+Feminist
+Marxist
+Non-representational theory
+Modernism
+Structuralism
+Semiotics
+Postmodernism
+Post-structuralism
+Deconstruction
+Societies
+Index
+Geographers
+v
+t
+e
+Geography (from Ancient Greek γεωγραφία geōgraphía; combining gê 'Earth' and gráphō 'write', lit. 'Earth writing') is the study of the lands, features, inhabitants, and phenomena of planet Earth. Geography is an all-encompassing discipline that seeks an understanding of Earth and its human and natural complexities —not merely where objects are, but also how they have changed and come to be. While geography is specific to Earth, many concepts can be applied more broadly to other celestial bodies in the field of planetary science. Geography has been called "a bridge between natural science and social science disciplines."
+The history of geography as a discipline spans cultures and millennia, having been independently developed by multiple groups and cross-pollinated through trade between them. Geography as a discipline dates back to the earliest attempts to understand the world spatially, with the earliest example of an attempted world map dating to the 9th century BC in ancient Babylon. Origins of many of the concepts in geography can be traced to Greek Eratosthenes of Cyrene, who may have coined the term "geographia" ( c.  276 BC – c.  195/194 BC ). The first recorded use of the word γεωγραφία was as the title of a book by Greek scholar Claudius Ptolemy (100 – 170 AD). During the Middle Ages, geography was influenced by Islamic scholars, such as Muhammad al-Idrisi, who produced detailed maps of the world. The Age of Discovery was influential in the development of geography, as European explorers mapped the New World. Modern developments include geomatics and geographic information science.
+The core concepts of geography that are consistent across all approaches are space, place, time, and scale. Today, geography is an extremely broad discipline with multiple approaches and modalities. The main branches of geography are physical geography, human geography, and technical geography. Physical geography focuses on the natural environment, human geography on how humans interact with the Earth, and technical geography on developing tools for understanding geography. Techniques employed can generally be broken down into quantitative and qualitative approaches, with many studies taking mixed-methods approaches. Common techniques include cartography, remote sensing, interviews, and surveying.
+Fundamentals
+Geography is a systematic study of the Earth (other celestial bodies are specified, such as "geography of Mars", or given another name, such as areography in the case of Mars, or selenography in the case of the Moon, or planetography for the general case), its features, and phenomena that take place on it. For something to fall into the domain of geography, it generally needs some spatial component that can be placed on a map, such as coordinates, place names, or addresses. This has led to geography being associated with cartography and place names. Although many geographers are trained in toponymy and cartology, this is not their main preoccupation. Geographers study the Earth's spatial and temporal distribution of phenomena, processes, and features as well as the interaction of humans and their environment. Because space and place affect a variety of topics, such as economics, health, climate, plants, and animals, geography is highly interdisciplinary. The interdisciplinary nature of the geographical approach depends on attentiveness to the relationships among physical and human phenomena and their spatial patterns.
+While narrowing down geography to a few key concepts is extremely challenging and subject to tremendous debate within the discipline, several sources have approached the topic. The 1st edition of the book "Key Concepts in Geography" broke this down into chapters focusing on "Space," "Place," "Time," "Scale," and "Landscape." The 2nd edition of the book expanded on these key concepts by adding "Environmental systems," "Social Systems," "Nature," " Globalization," "Development," and "Risk," demonstrating how challenging narrowing the field can be. Another approach used extensively in teaching geography is the Five themes of geography established by "Guidelines for Geographic Education: Elementary and Secondary Schools," published jointly by the National Council for Geographic Education and the Association of American Geographers in 1984. These themes are Location, place, relationships within places (often summarized as Human-Environment Interaction), movement, and regions. The five themes of geography have shaped how American education approaches the topic in the years since.
+Space
+Space
+Just as all phenomena exist in time and thus have a history, they also exist in space and have a geography.
+—  United States National Research Council, 1997
+For something to exist in the realm of geography, it must be able to be described spatially. Thus, space is the most fundamental concept at the foundation of geography. The concept is so basic that geographers often have difficulty defining exactly what it is. Absolute space is the exact site, or spatial coordinates, of objects, persons, places, or phenomena under investigation. We exist in space. Absolute space leads to the view of the world as a photograph, with everything frozen in place when the coordinates were recorded. Today, geographers are trained to recognize the world as a dynamic space where all processes interact, rather than as a static image on a map.
+Place
+Location, Place identity, and Sense of place
+Place is one of the most complex and important terms in geography. In human geography, place is the synthesis of the coordinates on the Earth's surface, the activity and use that occurs, has occurred, and will occur at the coordinates, and the meaning ascribed to the space by human individuals and groups. This can be extraordinarily complex, as different spaces may have different uses at different times and mean different things to different people. In physical geography, a place encompasses all the physical phenomena occurring in space, including the lithosphere, atmosphere, hydrosphere, and biosphere. Places do not exist in a vacuum and instead have complex spatial relationships with each other, and place is concerned with how a location is situated in relation to all other locations. As a discipline, then, the term place in geography includes all spatial phenomena occurring at a location, the diverse uses and meanings humans ascribe to that location, and how that location impacts and is impacted by all other locations on Earth. In one of Yi-Fu Tuan 's papers, he explains that in his view, geography is the study of Earth as a home for humanity, and thus place and the complex meaning behind the term are central to the discipline of geography.
+Time
+Time geography and Historical geography
+Time is usually considered within the domain of history; however, it is a significant concern in geography. In physics, space and time are not separated, and are combined into the concept of spacetime.
+Geography is subject to the laws of physics, and when studying phenomena in space, time must be taken into account. Time in geography is more than just the historical record of events at discrete coordinates; it also includes modeling the dynamic movement of people, organisms, and things through space. Time facilitates movement through space, ultimately allowing things to flow through a system. The amount of time an individual, or group of people, spends in a place will often shape their attachment and perspective to that place. Time constrains the possible paths that can be taken through space, given a starting point, possible routes, and rate of travel. Visualizing time over space is challenging in terms of cartography, and includes Space-Prism, advanced 3D geovisualizations, and animated maps.
+Scale
+Scale (geography)
+Further information: Scale (map) and Scale (ratio) Scale in the context of a map is the ratio between a distance measured on the map and the corresponding distance as measured on the ground. This concept is fundamental to the discipline of geography, not just cartography, in that phenomena being investigated appear different depending on the scale used. Scale is the frame that geographers use to measure space, and ultimately to understand a place.
+Laws of geography
+Quantitative geography § Laws of geography
+During the quantitative revolution, geography shifted to an empirical law-making ( nomothetic ) approach. Several laws of geography have been proposed since then, most notably by Waldo Tobler, and can be viewed as a product of the quantitative revolution. In general, some dispute the entire concept of laws in geography and the social sciences. These criticisms have been addressed by Tobler and others, such as Michael Frank Goodchild. However, this is an ongoing source of debate in geography and is unlikely to be resolved anytime soon. Several laws have been proposed, and Tobler's first law of geography is the most generally accepted in geography. Some have argued that geographic laws do not need to be numbered. The existence of a first invites a second, and many have proposed themselves as that. It has also been proposed that Tobler's first law of geography should be moved to the second and replaced with another. A few of the proposed laws of geography are below:
+Tobler's first law of geography: "Everything is related to everything else, but near things are more related than distant."
+Tobler's second law of geography: "The phenomenon external to a geographic area of interest affects what goes on inside."
+Arbia's law of geography: "Everything is related to everything else, but things observed at a coarse spatial resolution are more related than things observed at a finer resolution."
+Spatial heterogeneity: Geographic variables exhibit uncontrolled variance.
+The uncertainty principle: "That the geographic world is infinitely complex and that any representation must therefore contain elements of uncertainty, that many definitions used in acquiring geographic data contain elements of vagueness, and that it is impossible to measure location on the Earth's surface exactly."
+Additionally, several variations or amendments to these laws have been proposed in the literature, though they are less well supported. For example, one paper proposed an amended version of Tobler's first law of geography, referred to in the text as the Tobler–von Thünen law, which states: "Everything is related to everything else, but near things are more related than distant things, as a consequence of accessibility."
+Sub-disciplines
+Geography is a branch of inquiry that focuses on spatial information on Earth. It is an extremely broad topic and can be broken down in multiple ways. There have been several approaches to doing this spanning at least several centuries, including "four traditions of geography" and into distinct branches. The four traditions of geography are often used to divide the different historical approach theories geographers have taken to the discipline. In contrast, geography's branches describe contemporary applied geographical approaches.
+Four traditions
+Four traditions of geography
+Geography is an extremely broad field. Because of this, many view the various definitions of geography proposed over the decades as inadequate. To address this, William D. Pattison proposed the concept of the "Four traditions of Geography" in 1964. These traditions are the Spatial or Locational Tradition, the Man-Land or Human-Environment Interaction Tradition (sometimes referred to as Integrated geography ), the Area Studies or Regional Tradition, and the Earth Science Tradition. These concepts are broad sets of geography philosophies bound together within the discipline. They are one of many ways in which geographers organize the major sets of thought and philosophy within the discipline.
+Branches
+Outline of geography
+[Article extract shortened for training.]

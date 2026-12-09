@@ -311,7 +311,7 @@ src/api/            C ABI implementation
 src/cli/            command-line interface
 tests/              engine and SDK tests
 examples/           C SDK example and sample corpus
-TrainingSet/        hand-written English corpus: Core knowledge and Chat dialogue
+TrainingSet/        English corpus: Core, Chat and attributed Wikipedia supplement
 models/             locally trained model artifacts (not committed)
 docs/               CLI, format, SDK and next-phase planning documentation
 legacy/             pre-rewrite sources kept for reference only
