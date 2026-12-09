@@ -196,14 +196,13 @@ and is not merged with neighbouring examples. The output model records
 Use `--chat` or `--no-chat` to override the stored mode.
 
 ```sh
-cls train TrainingSet/Core --output models/N0lanV3-base.cls \
-  --vocab 2048 --context 128 --embd 128 --heads 4 --layers 4 --ffn 320 \
-  --epochs 80 --batch 8 --lr 0.0004 --stride 64
-
-cls train TrainingSet/Chat --output models/N0lanV3.cls \
-  --resume models/N0lanV3-base.cls --chat-format user-assistant \
-  --epochs 20 --batch 8 --lr 0.00005
+powershell -ExecutionPolicy Bypass -File TrainingSet/train.ps1 -ValidateOnly
+powershell -ExecutionPolicy Bypass -File TrainingSet/train.ps1
 ```
+
+The prepared two-stage run uses the current Core + Wikipedia corpus and then
+fine-tunes on Chat. See [TrainingSet/README.md](TrainingSet/README.md) for the
+profile, checkpoints, logs and CPU/GPU limitations.
 
 ## Model format
 

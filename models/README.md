@@ -20,3 +20,13 @@ The intended final artifact name is `n0lanv3.cls`. Before distributing a model,
 record its exact training parameters, evaluation results, and data provenance
 here. Model artifacts are research outputs and may have separate redistribution
 terms from the CLS software license.
+
+## N0lanV4 preparation
+
+`TrainingSet/train.ps1` prepares the next local two-stage run from the expanded
+Core/Wikipedia corpus and the 627-example Chat set. Its default profile is
+about 1.71 million parameters, vocabulary 4096, context 256, eight Core epochs,
+and 15 Chat epochs. The run is CPU-only with the current trainer; D3D12
+accelerates only the separate matrix-multiplication test. No N0lanV4 checkpoint
+has been completed yet. Manual quality prompts are in
+`TrainingSet/Evaluation/README.md`.

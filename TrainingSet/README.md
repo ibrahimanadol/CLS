@@ -1,6 +1,6 @@
 # TrainingSet
 
-Hand-written English corpus for the `N0lanV3` model. It is split into two
+English training corpus for the N0lan model family. It is split into two
 independent stages so that knowledge and dialogue behaviour are not mixed.
 
 ## Core - base knowledge
@@ -54,19 +54,34 @@ Files:
 Every example is a single `User:` / `Assistant:` pair so it fits the context
 window without being cut in the middle of a turn.
 
-## Training order
+## Training preparation
 
-```sh
-# 1. Base knowledge
-cls train TrainingSet/Core --output models/N0lanV3-base.cls \
-  --vocab 2048 --context 128 --embd 128 --heads 4 --layers 4 --ffn 320 \
-  --epochs 80 --batch 8 --lr 0.0004 --stride 64
+`train.ps1` validates UTF-8, file counts, Wikipedia provenance, and every Chat
+example before starting a two-stage run. It trains Core first, then fine-tunes
+the same tokenizer/model on Chat. It writes per-epoch checkpoints and logs under
+`models/checkpoints/N0lanV4/` and `models/logs/N0lanV4/`.
 
-# 2. Dialogue fine-tune
-cls train TrainingSet/Chat --output models/N0lanV3.cls \
-  --resume models/N0lanV3-base.cls --chat-format user-assistant \
-  --epochs 20 --batch 8 --lr 0.00005
+Build the CLI, validate the data without training, then start the full run in a
+PowerShell terminal:
+
+```powershell
+cmake --build build --config Release
+powershell -ExecutionPolicy Bypass -File TrainingSet/train.ps1 -ValidateOnly
+powershell -ExecutionPolicy Bypass -File TrainingSet/train.ps1
 ```
+
+The default profile is 4096 vocabulary, 256 context, width 128, four layers,
+and about 1.71 million parameters. Defaults are 8 Core epochs and 15 Chat
+epochs; override them with `-CoreEpochs` and `-ChatEpochs`. `-Force` is required
+to overwrite existing N0lanV4 artifacts. The current trainer is single-threaded
+CPU code. The D3D12 backend only benchmarks matrix multiplication; it does not
+accelerate model training or inference.
+
+Training duration depends on thermals and CPU clock. On the tested i7-14650HX,
+the interrupted first run measured about 500 training tokens/second; budget
+multiple hours for the default schedule and keep the machine ventilated. The
+script saves complete-epoch checkpoints so a user can inspect progress, but
+optimizer state is not restored when resuming.
 
 The `All/` folder is retained as a reserved aggregate location. Train from
 `Core/` for knowledge or `Chat/` for dialogue; do not copy the same files into
@@ -75,3 +90,7 @@ The `All/` folder is retained as a reserved aggregate location. Train from
 The Chat pass must use `--chat-format user-assistant`; otherwise the role
 prefixes are treated as ordinary prose. The resulting model stores the chat
 format in its metadata and `cls run` uses dialogue prompting automatically.
+
+After training, use the fixed manual prompt suite in
+[`Evaluation/README.md`](Evaluation/README.md). The suite is intentionally
+outside both training directories and should remain held out.
