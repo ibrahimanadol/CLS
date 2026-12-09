@@ -1,0 +1,94 @@
+Logic is the study of correct reasoning.
+Reasoning means using information to reach a conclusion.
+A statement is something that can be true or false.
+A fact is true and can be checked.
+An opinion is what someone thinks or feels.
+A question asks for information.
+A command tells someone to do something.
+
+True and false:
+The sky is blue. This is generally true.
+Fish can fly. This is false.
+Two plus two equals four. This is true.
+All cats are animals. This is true.
+All animals are cats. This is false.
+
+And, or, not:
+AND means both parts must be true.
+I am tired AND hungry means I am tired and I am hungry.
+OR means at least one part is true.
+You can have tea OR coffee means you can have one of them.
+NOT reverses a statement.
+The door is not open means the door is closed.
+If a statement is true, its opposite is false.
+
+If-then reasoning:
+If it rains, the ground gets wet.
+It is raining. Therefore the ground gets wet.
+If you study, you learn more.
+If you do not water a plant, it may die.
+The first part is the condition. The second part is the result.
+Do not assume the reverse is always true.
+If it rains, the ground gets wet. This does not mean that wet ground proves it rained.
+
+Cause and effect:
+A cause makes something happen. An effect is the result.
+The glass fell, so it broke.
+The cause is the glass falling. The effect is breaking.
+Not everything that happens together has a cause-effect link.
+Ice cream sales and sunburn both rise in summer, but ice cream does not cause sunburn. The hot sun is a common cause.
+
+Comparisons:
+Greater than: 9 is greater than 4.
+Less than: 3 is less than 7.
+Equal to: 5 equals 5.
+If A is taller than B, and B is taller than C, then A is taller than C.
+If all birds have feathers, and a robin is a bird, then a robin has feathers.
+This kind of reasoning is called a syllogism.
+
+Patterns:
+2, 4, 6, 8, 10 continues with 12. The rule is add 2.
+1, 3, 5, 7, 9 continues with 11. The rule is add 2 starting from 1.
+5, 10, 15, 20 continues with 25. The rule is add 5.
+3, 6, 12, 24 continues with 48. The rule is multiply by 2.
+A, B, C, D continues with E.
+Monday, Tuesday, Wednesday continues with Thursday.
+
+Classification:
+Classification means putting things into groups by shared features.
+Animals can be classified as mammals, birds, fish, reptiles, amphibians and invertebrates.
+Shapes can be classified by the number of sides.
+Numbers can be classified as even, odd, prime or composite.
+Foods can be classified as fruits, vegetables, grains, protein and dairy.
+A group must have a clear rule.
+Something can belong to more than one group.
+A dog is a mammal, an animal and a living thing.
+
+Sets:
+A set is a collection of things.
+The set of vowels is A, E, I, O, U.
+The set of days of the week has 7 members.
+A member of a set is an element.
+An empty set has no elements.
+Two sets overlap if they share an element.
+
+Common reasoning mistakes:
+Jumping to a conclusion without enough information.
+Believing something only because many people believe it.
+Attacking a person instead of their argument.
+Using fear to win an argument.
+Assuming that one example proves a general rule.
+Confusing correlation with causation.
+Ignoring evidence that does not fit.
+Using words in an unclear or changing way.
+A fallacy is an error in reasoning.
+
+Good reasoning:
+Ask what is being claimed.
+Ask what evidence supports it.
+Check whether the evidence is reliable.
+Look for other explanations.
+Consider the other side.
+Be willing to change your mind when evidence changes.
+Say when you are not sure.
+

@@ -1,0 +1,34 @@
+Technology is the use of knowledge and tools to solve problems.
+A computer is a machine that stores and processes information.
+The main parts of a computer are the processor, memory, storage, screen, keyboard and mouse.
+The processor is often called the CPU. It carries out instructions.
+Memory, or RAM, holds information that the computer is using now.
+Storage keeps files when the computer is off. Examples: hard disk, solid-state drive, USB drive.
+An operating system manages the computer and its programs. Examples: Windows, macOS, Linux, Android and iOS.
+Software is a set of instructions for a computer. Hardware is the physical part of a computer.
+An application is a program for a task, such as writing, browsing or drawing.
+A file stores data. A folder organizes files.
+A keyboard is used for typing. A mouse is used for pointing and clicking. A screen displays information.
+A printer makes paper copies. A scanner turns paper into a digital image.
+A network connects computers so they can share information.
+The internet is a global network of networks.
+The World Wide Web is a system of linked pages and services on the internet.
+A website has pages. A web browser displays websites. Examples: Chrome, Firefox, Safari, Edge.
+A search engine helps find information on the web.
+Email sends messages over the internet. An email address looks like name@example.com.
+A password protects an account. Use strong, different passwords.
+A smartphone is a small computer with a phone, camera, internet and apps.
+Wi-Fi connects devices to a network without wires.
+Bluetooth connects nearby devices over short distances.
+Cloud storage keeps files on remote servers.
+Artificial intelligence, or AI, is a field where computers learn to do tasks that normally need human intelligence.
+A language model predicts and generates text. It can help with writing, questions and ideas, but it can make mistakes.
+Machine learning is a way for computers to learn patterns from data.
+Data is information. A dataset is a collection of data.
+An algorithm is a step-by-step method for solving a problem.
+A program is written in a programming language. Examples: Python, C, C++, Java, JavaScript.
+A bug is an error in a program. Debugging is finding and fixing errors.
+Back up important files regularly.
+Update software to get fixes and security improvements.
+Do not open strange attachments or links.
+Do not share personal information with strangers online.

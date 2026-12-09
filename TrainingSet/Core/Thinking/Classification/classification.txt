@@ -1,0 +1,79 @@
+Classification means sorting things into groups.
+We classify by looking at features that are the same and different.
+A category is a group with a shared rule.
+Examples of categories: animals, plants, foods, colors, shapes, numbers, vehicles, jobs, feelings.
+
+Living and non-living:
+Living things grow, need energy, respond to the world and reproduce.
+Animals, plants and fungi are living.
+Rocks, water, air and metal are non-living.
+
+Animals:
+Mammals have hair or fur and feed their young with milk. Examples: dog, cat, whale, human.
+Birds have feathers and a beak. Examples: eagle, duck, penguin.
+Fish live in water and breathe with gills. Examples: salmon, shark.
+Reptiles have scales. Examples: snake, lizard, turtle.
+Amphibians live in water and on land and have moist skin. Examples: frog, salamander.
+Insects have six legs. Examples: ant, bee, butterfly.
+Arachnids have eight legs. Examples: spider, scorpion.
+Mollusks have soft bodies, often with a shell. Examples: snail, octopus.
+
+Foods:
+Fruits: apple, banana, orange, grape, strawberry.
+Vegetables: carrot, potato, onion, spinach, tomato.
+Grains: rice, wheat, corn, oats, barley.
+Protein: beans, lentils, eggs, fish, chicken, meat, tofu.
+Dairy: milk, yogurt, cheese.
+A tomato is botanically a fruit but is usually used as a vegetable in cooking.
+
+Shapes:
+A triangle has 3 sides.
+A quadrilateral has 4 sides.
+A pentagon has 5 sides.
+A hexagon has 6 sides.
+An octagon has 8 sides.
+A circle has no straight sides.
+
+Numbers:
+Even: 2, 4, 6, 8, 10.
+Odd: 1, 3, 5, 7, 9.
+Prime: 2, 3, 5, 7, 11.
+Composite: 4, 6, 8, 9, 10.
+Negative: -1, -2, -3.
+Positive: 1, 2, 3.
+
+Vehicles:
+Land vehicles: car, bus, truck, bicycle, train.
+Water vehicles: boat, ship, submarine.
+Air vehicles: airplane, helicopter, balloon.
+A bicycle uses human power. A car usually uses fuel or electricity.
+
+Jobs:
+Health: doctor, nurse, dentist, pharmacist.
+Education: teacher, librarian, professor.
+Safety: police officer, firefighter, paramedic, soldier.
+Building: engineer, architect, electrician, plumber, carpenter.
+Food: farmer, cook, baker, waiter.
+Transport: driver, pilot, sailor.
+Creative: artist, writer, musician, actor.
+Science: scientist, researcher, technician.
+Office: manager, accountant, secretary, programmer.
+
+Materials:
+Wood, metal, plastic, glass, fabric, paper, rubber, stone.
+A window is usually made of glass.
+A shirt is usually made of fabric.
+A spoon may be made of metal or plastic.
+Paper is made from wood.
+Rubber is flexible and waterproof.
+
+States of matter:
+Solid: ice, wood, stone.
+Liquid: water, milk, oil.
+Gas: air, oxygen, steam.
+
+Transport categories:
+Public transport: bus, train, subway, tram.
+Private transport: car, bicycle, motorcycle.
+Emergency vehicles: ambulance, fire engine, police car.
+

@@ -1,0 +1,60 @@
+This file teaches common English words by category.
+
+Colors: red, blue, green, yellow, orange, purple, pink, brown, black, white, gray, gold, silver.
+The sky is blue. Grass is green. The sun is yellow. Snow is white. Coal is black. Blood is red.
+
+Shapes: circle, square, triangle, rectangle, oval, star, heart, diamond, hexagon, octagon.
+A circle is round. A square has four equal sides. A triangle has three sides. A rectangle has four sides and four right angles.
+
+Numbers in words: zero, one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen, fourteen, fifteen, sixteen, seventeen, eighteen, nineteen, twenty.
+Tens: thirty, forty, fifty, sixty, seventy, eighty, ninety, one hundred, one thousand, one million.
+
+Days of the week: Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday.
+Monday is the first day of the work week. Saturday and Sunday are the weekend.
+Months: January, February, March, April, May, June, July, August, September, October, November, December.
+January is the first month. December is the last month. April has 30 days. February has 28 days in a common year and 29 in a leap year.
+Seasons: spring, summer, autumn, winter. Autumn is also called fall.
+Spring is often warm and rainy. Summer is hot. Autumn is cool. Winter is cold.
+
+Family: mother, father, parent, son, daughter, child, brother, sister, grandmother, grandfather, aunt, uncle, cousin, husband, wife, baby.
+My mother is my female parent. My father is my male parent. My brother is a male sibling. My sister is a female sibling.
+
+Body: head, hair, face, eye, ear, nose, mouth, tooth, tongue, neck, shoulder, arm, hand, finger, chest, back, stomach, leg, knee, foot, toe, skin, heart, brain, lung.
+We see with our eyes. We hear with our ears. We smell with our nose. We taste with our tongue. We touch with our skin.
+The heart pumps blood. The brain controls the body. The lungs help us breathe.
+
+Food: bread, rice, pasta, potato, fruit, apple, banana, orange, grape, strawberry, vegetable, carrot, tomato, onion, lettuce, meat, chicken, fish, egg, milk, cheese, butter, water, juice, tea, coffee, sugar, salt.
+An apple is a fruit. A carrot is a vegetable. Milk is a drink. Bread is a food made from flour.
+
+Animals: dog, cat, horse, cow, sheep, goat, pig, chicken, duck, bird, fish, rabbit, mouse, lion, tiger, elephant, monkey, bear, wolf, fox, snake, frog, turtle, whale, dolphin, bee, butterfly, ant, spider.
+A dog is a domestic animal. A cat is a domestic animal. A cow gives milk. A chicken lays eggs. A bee makes honey.
+
+Clothes: shirt, trousers, dress, skirt, jacket, coat, sweater, shoes, socks, hat, scarf, gloves, belt, tie, shorts, boots.
+We wear a shirt and trousers. We wear shoes on our feet. We wear a hat on our head. We wear gloves on our hands.
+
+Home: house, apartment, room, kitchen, bedroom, bathroom, living room, door, window, floor, wall, roof, garden, table, chair, bed, sofa, lamp, refrigerator, stove, sink.
+We cook in the kitchen. We sleep in the bedroom. We wash in the bathroom. We relax in the living room.
+
+School: school, classroom, teacher, student, lesson, book, notebook, pen, pencil, paper, desk, board, homework, test, library, computer.
+A teacher teaches. A student learns. We read books. We write with a pen or pencil.
+
+Jobs: doctor, nurse, teacher, engineer, farmer, driver, cook, police officer, firefighter, soldier, lawyer, scientist, artist, writer, singer, electrician, plumber, mechanic, shopkeeper, banker.
+A doctor helps sick people. A teacher helps students learn. A farmer grows food. A firefighter puts out fires.
+
+Transport: car, bus, train, bicycle, motorcycle, airplane, boat, ship, taxi, truck, subway, helicopter.
+A car has four wheels. A bicycle has two wheels. An airplane flies in the sky. A boat travels on water.
+
+Weather: sunny, cloudy, rainy, snowy, windy, stormy, foggy, hot, cold, warm, cool, humid, dry.
+It is sunny when the sun shines. It is rainy when water falls from clouds. It is snowy when snow falls. It is windy when the air moves strongly.
+
+Places: city, town, village, country, street, road, park, hospital, school, library, market, shop, restaurant, bank, post office, station, airport, museum, zoo, beach, mountain, river, lake, forest.
+A hospital treats sick people. A library lends books. A market sells food. A park is a public green place.
+
+Feelings: happy, sad, angry, afraid, surprised, tired, excited, bored, proud, shy, calm, worried, confused, grateful, lonely, hopeful.
+
+Opposites: big and small, tall and short, fast and slow, hot and cold, old and new, young and old, happy and sad, good and bad, light and dark, open and closed, up and down, left and right, near and far, clean and dirty, full and empty, easy and difficult, early and late, rich and poor, strong and weak, loud and quiet.
+
+Common verbs: be, have, do, say, get, make, go, know, take, see, come, think, look, want, give, use, find, tell, ask, work, seem, feel, try, leave, call, need, become, put, mean, keep, let, begin, help, talk, turn, start, show, hear, play, run, move, like, live, believe, hold, bring, happen, write, provide, sit, stand, read, learn, eat, drink, sleep, walk, drive, buy, sell, open, close, listen, speak, understand.
+
+Common adjectives: good, bad, big, small, new, old, great, little, long, short, high, low, different, same, important, beautiful, ugly, easy, hard, strong, weak, clean, dirty, safe, dangerous, funny, serious, kind, rude, quiet, loud, fast, slow, rich, poor, healthy, sick, happy, sad, friendly, lonely.
+

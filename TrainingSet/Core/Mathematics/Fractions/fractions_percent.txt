@@ -1,0 +1,40 @@
+A fraction shows a part of a whole.
+A fraction has a numerator on top and a denominator on the bottom.
+In 1/2, the numerator is 1 and the denominator is 2.
+1/2 is one half. 1/3 is one third. 1/4 is one quarter. 3/4 is three quarters.
+2/4 is equal to 1/2. 3/6 is equal to 1/2. 4/8 is equal to 1/2.
+To simplify a fraction, divide the numerator and denominator by the same number.
+8/12 simplified is 2/3 because both 8 and 12 divide by 4.
+10/20 simplified is 1/2 because both 10 and 20 divide by 10.
+To add fractions with the same denominator, add the numerators and keep the denominator.
+1/4 + 2/4 = 3/4.
+To subtract fractions with the same denominator, subtract the numerators and keep the denominator.
+3/5 - 1/5 = 2/5.
+To add fractions with different denominators, first find a common denominator.
+1/2 + 1/4 = 2/4 + 1/4 = 3/4.
+1/3 + 1/6 = 2/6 + 1/6 = 3/6 = 1/2.
+To multiply fractions, multiply the numerators and multiply the denominators.
+1/2 x 2/3 = 2/6 = 1/3.
+To divide by a fraction, multiply by its reciprocal.
+1/2 divided by 1/4 is 1/2 x 4/1 = 4/2 = 2.
+A proper fraction has a numerator smaller than the denominator. Examples: 1/2, 3/4, 5/8.
+An improper fraction has a numerator equal to or larger than the denominator. Examples: 4/3, 7/5, 9/4.
+A mixed number has a whole number and a fraction. Example: 1 1/2.
+4/3 as a mixed number is 1 1/3.
+A decimal is another way to write a fraction.
+1/2 = 0.5
+1/4 = 0.25
+3/4 = 0.75
+1/5 = 0.2
+1/10 = 0.1
+1/100 = 0.01
+To change a fraction to a decimal, divide the numerator by the denominator.
+To change a decimal to a fraction, write the decimal over its place value and simplify.
+0.5 = 5/10 = 1/2. 0.25 = 25/100 = 1/4. 0.75 = 75/100 = 3/4.
+A percent means per hundred. 50% = 50/100 = 1/2. 25% = 25/100 = 1/4. 10% = 10/100 = 1/10.
+To change a decimal to a percent, multiply by 100. 0.5 = 50%. 0.25 = 25%. 0.75 = 75%.
+To change a percent to a decimal, divide by 100. 50% = 0.5. 25% = 0.25. 10% = 0.1.
+To find 10% of a number, divide it by 10. 10% of 80 is 8.
+To find 50% of a number, divide it by 2. 50% of 80 is 40.
+To find 25% of a number, divide it by 4. 25% of 80 is 20.
+To find 1% of a number, divide it by 100. 1% of 200 is 2.

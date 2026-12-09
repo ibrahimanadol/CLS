@@ -1,0 +1,40 @@
+The English alphabet has 26 letters.
+The letters are A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y and Z.
+Uppercase letters: A B C D E F G H I J K L M N O P Q R S T U V W X Y Z.
+Lowercase letters: a b c d e f g h i j k l m n o p q r s t u v w x y z.
+The vowels are A, E, I, O and U. The letter Y can also act as a vowel.
+The consonants are B, C, D, F, G, H, J, K, L, M, N, P, Q, R, S, T, V, W, X, Y and Z.
+
+The letter A is the first letter of the alphabet. Uppercase A. Lowercase a. A is a vowel. A has the long sound /eɪ/ and the short sound /æ/. Words that start with A: apple, ant, arm, answer, animal, April.
+The letter B is the second letter. Uppercase B. Lowercase b. B is a consonant. B sounds like /biː/. Words that start with B: ball, book, bird, bed, blue, banana.
+The letter C is the third letter. Uppercase C. Lowercase c. C is a consonant. C sounds like /siː/. C can sound like /k/ in cat or /s/ in city. Words: cat, car, cup, city, circle, cake.
+The letter D is the fourth letter. Uppercase D. Lowercase d. D is a consonant. D sounds like /diː/. Words: dog, door, day, desk, duck, dinner.
+The letter E is the fifth letter. Uppercase E. Lowercase e. E is a vowel. E sounds like /iː/. Words: egg, elephant, eye, ear, eat, eleven.
+The letter F is the sixth letter. Uppercase F. Lowercase f. F is a consonant. F sounds like /ef/. Words: fish, fan, foot, family, five, Friday.
+The letter G is the seventh letter. Uppercase G. Lowercase g. G is a consonant. G sounds like /dʒiː/. G can sound like /g/ in go or /dʒ/ in giant. Words: goat, green, girl, game, garden, good.
+The letter H is the eighth letter. Uppercase H. Lowercase h. H is a consonant. H sounds like /eɪtʃ/. Words: hat, hand, house, happy, hello, horse.
+The letter I is the ninth letter. Uppercase I. Lowercase i. I is a vowel. I sounds like /aɪ/. Words: ice, igloo, insect, inside, idea, important.
+The letter J is the tenth letter. Uppercase J. Lowercase j. J is a consonant. J sounds like /dʒeɪ/. Words: jam, juice, jump, jacket, January, job.
+The letter K is the eleventh letter. Uppercase K. Lowercase k. K is a consonant. K sounds like /keɪ/. Words: key, king, kite, kitchen, kind, know.
+The letter L is the twelfth letter. Uppercase L. Lowercase l. L is a consonant. L sounds like /el/. Words: lion, lamp, leg, love, little, lunch.
+The letter M is the thirteenth letter. Uppercase M. Lowercase m. M is a consonant. M sounds like /em/. Words: moon, milk, mother, man, morning, music.
+The letter N is the fourteenth letter. Uppercase N. Lowercase n. N is a consonant. N sounds like /en/. Words: nose, night, name, new, number, nurse.
+The letter O is the fifteenth letter. Uppercase O. Lowercase o. O is a vowel. O sounds like /oʊ/. Words: orange, open, office, old, onion, October.
+The letter P is the sixteenth letter. Uppercase P. Lowercase p. P is a consonant. P sounds like /piː/. Words: pen, pig, park, people, please, purple.
+The letter Q is the seventeenth letter. Uppercase Q. Lowercase q. Q is a consonant. Q sounds like /kjuː/. Q is almost always followed by U. Words: queen, question, quick, quiet, quarter, quiz.
+The letter R is the eighteenth letter. Uppercase R. Lowercase r. R is a consonant. R sounds like /ɑːr/. Words: red, rabbit, rain, road, run, read.
+The letter S is the nineteenth letter. Uppercase S. Lowercase s. S is a consonant. S sounds like /es/. Words: sun, star, school, sister, small, seven.
+The letter T is the twentieth letter. Uppercase T. Lowercase t. T is a consonant. T sounds like /tiː/. Words: tree, table, time, teacher, today, two.
+The letter U is the twenty-first letter. Uppercase U. Lowercase u. U is a vowel. U sounds like /juː/. Words: umbrella, under, up, uncle, unit, use.
+The letter V is the twenty-second letter. Uppercase V. Lowercase v. V is a consonant. V sounds like /viː/. Words: van, very, voice, village, visit, vegetable.
+The letter W is the twenty-third letter. Uppercase W. Lowercase w. W is a consonant. W sounds like /ˈdʌbəljuː/. Words: water, window, woman, walk, week, winter.
+The letter X is the twenty-fourth letter. Uppercase X. Lowercase x. X is a consonant. X sounds like /eks/. Words: box, fox, six, next, extra, exercise.
+The letter Y is the twenty-fifth letter. Uppercase Y. Lowercase y. Y sounds like /waɪ/. Y can be a consonant in yes or a vowel in happy. Words: yellow, yes, you, year, young, family.
+The letter Z is the twenty-sixth letter. Uppercase Z. Lowercase z. Z is a consonant. Z sounds like /ziː/ or /zed/. Words: zebra, zoo, zero, zip, zone, prize.
+
+Spelling rule: A short word with one vowel and one consonant usually doubles the final consonant before a suffix. Example: run becomes running and big becomes bigger.
+Spelling rule: When a word ends in silent E, drop the E before adding a vowel suffix. Example: make becomes making and hope becomes hoping.
+Spelling rule: When a word ends in a consonant and Y, change Y to I before adding a suffix. Example: happy becomes happiness and carry becomes carried.
+Spelling rule: I comes before E except after C, or when it sounds like A as in neighbor and weigh. Example: believe, receive, chief, eight.
+Capitalization rule: Capitalize the first word of a sentence, names, days, months, languages, countries and the pronoun I.
+Capitalization rule: Do not capitalize common nouns unless they start a sentence or are part of a proper name.

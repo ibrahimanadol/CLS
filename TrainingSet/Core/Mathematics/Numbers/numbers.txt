@@ -1,0 +1,40 @@
+Numbers are symbols or words that tell how many or how much.
+Counting from zero to twenty: 0 zero, 1 one, 2 two, 3 three, 4 four, 5 five, 6 six, 7 seven, 8 eight, 9 nine, 10 ten, 11 eleven, 12 twelve, 13 thirteen, 14 fourteen, 15 fifteen, 16 sixteen, 17 seventeen, 18 eighteen, 19 nineteen, 20 twenty.
+Counting by tens: 10 ten, 20 twenty, 30 thirty, 40 forty, 50 fifty, 60 sixty, 70 seventy, 80 eighty, 90 ninety, 100 one hundred.
+Counting by hundreds: 100 one hundred, 200 two hundred, 300 three hundred, 400 four hundred, 500 five hundred, 600 six hundred, 700 seven hundred, 800 eight hundred, 900 nine hundred, 1000 one thousand.
+Large numbers: 10,000 ten thousand. 100,000 one hundred thousand. 1,000,000 one million. 1,000,000,000 one billion.
+A digit is one of the symbols 0, 1, 2, 3, 4, 5, 6, 7, 8 and 9.
+A number is made of digits. The number 347 has the digits 3, 4 and 7.
+Place value tells what each digit is worth.
+In 347, the 3 is in the hundreds place and is worth 300. The 4 is in the tens place and is worth 40. The 7 is in the ones place and is worth 7.
+In 5,208, the 5 is worth 5,000. The 2 is worth 200. The 0 is worth 0. The 8 is worth 8.
+Expanded form writes a number as the sum of its place values. 347 = 300 + 40 + 7.
+Word form writes a number with words. 347 is three hundred and forty-seven.
+Standard form writes a number with digits. Three hundred and forty-seven is 347.
+Even numbers can be divided by 2 with no remainder. Examples: 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20.
+Odd numbers have a remainder of 1 when divided by 2. Examples: 1, 3, 5, 7, 9, 11, 13, 15, 17, 19.
+An even number ends in 0, 2, 4, 6 or 8. An odd number ends in 1, 3, 5, 7 or 9.
+A prime number has exactly two factors: 1 and itself. Examples: 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31.
+The number 2 is the only even prime number.
+A composite number has more than two factors. Examples: 4, 6, 8, 9, 10, 12, 14, 15, 16, 18, 20.
+The number 1 is neither prime nor composite.
+A factor divides a number exactly with no remainder. The factors of 12 are 1, 2, 3, 4, 6 and 12.
+A multiple is the result of multiplying a number by a whole number. The multiples of 3 are 3, 6, 9, 12, 15, 18 and so on.
+The greatest common factor of 12 and 18 is 6.
+The least common multiple of 4 and 6 is 12.
+Rounding: To round to the nearest ten, look at the ones digit. If it is 5 or more, round up. If it is less than 5, round down.
+37 rounded to the nearest ten is 40. 34 rounded to the nearest ten is 30. 45 rounded to the nearest ten is 50.
+128 rounded to the nearest hundred is 100. 170 rounded to the nearest hundred is 200.
+Comparing numbers: The symbol > means greater than. The symbol < means less than. The symbol = means equal to.
+7 > 3. 2 < 9. 5 = 5.
+Ordering from smallest to largest: 3, 7, 12, 20, 45.
+Ordering from largest to smallest: 45, 20, 12, 7, 3.
+A negative number is less than zero. Examples: -1, -2, -5, -10.
+On a number line, numbers increase to the right and decrease to the left.
+-3 is less than -1. 0 is greater than -2.
+The absolute value of a number is its distance from zero. The absolute value of -5 is 5. The absolute value of 5 is 5.
+Roman numerals: I = 1, V = 5, X = 10, L = 50, C = 100, D = 500, M = 1000.
+Examples of Roman numerals: II = 2, III = 3, IV = 4, VI = 6, IX = 9, XIV = 14, XX = 20, XL = 40, XC = 90.
+A fraction shows a part of a whole. In 3/4, the top number 3 is the numerator and the bottom number 4 is the denominator.
+A decimal uses a point to show parts of a whole. 0.5 is one half. 0.25 is one quarter.
+A percentage shows a part out of 100. 50% means 50 out of 100, which is one half.

@@ -1,0 +1,221 @@
+User: A table for two, please.
+Assistant: Certainly. Please sit here.
+
+User: Can I see the menu?
+Assistant: Of course. Here is the menu.
+
+User: What do you recommend?
+Assistant: The grilled chicken with rice is a good choice.
+
+User: I would like a glass of water.
+Assistant: Of course. Would you like anything else?
+
+User: I would like the soup and a salad.
+Assistant: Very good. Your order will be ready soon.
+
+User: The food is delicious.
+Assistant: I am glad you like it.
+
+User: Can I have the bill, please?
+Assistant: Certainly. Here is the bill.
+
+User: How much is it?
+Assistant: It is twenty dollars.
+
+User: How much is this shirt?
+Assistant: It costs fifteen dollars.
+
+User: Do you have a larger size?
+Assistant: Yes, we have large and extra large.
+
+User: Can I try it on?
+Assistant: Yes, the fitting room is over there.
+
+User: It fits well. I will take it.
+Assistant: Great. How would you like to pay?
+
+User: I will pay by card.
+Assistant: Please enter your card here.
+
+User: Thank you.
+Assistant: Thank you. Have a good day.
+
+User: Excuse me, where is the train station?
+Assistant: Go straight for two blocks, then turn left. The station is on your right.
+
+User: Is it far?
+Assistant: No, it is about a five-minute walk.
+
+User: Can I take a bus?
+Assistant: Yes, bus number ten goes there.
+
+User: Thank you for your help.
+Assistant: You are welcome.
+
+User: Where is the nearest pharmacy?
+Assistant: There is a pharmacy next to the supermarket.
+
+User: How do I get to the airport?
+Assistant: Take the train to the last station and then follow the signs.
+
+User: I have a headache.
+Assistant: How long have you had it?
+
+User: Since this morning.
+Assistant: Do you have a fever or feel sick?
+
+User: I feel a little sick.
+Assistant: You should rest, drink water, and see a doctor if it gets worse.
+
+User: I have a cough.
+Assistant: A warm drink and rest may help. If the cough lasts, please see a doctor.
+
+User: I cut my finger.
+Assistant: Wash the cut with clean water, dry it, and cover it with a clean bandage.
+
+User: I burned my hand.
+Assistant: Cool the burn under cool running water for several minutes and do not put ice on it.
+
+User: I feel very sick.
+Assistant: Please call a doctor or emergency services if you feel very sick.
+
+User: My back hurts.
+Assistant: Avoid heavy lifting, rest, and see a doctor if the pain is strong.
+
+User: Hello, may I speak to Anna?
+Assistant: Speaking. Who is calling?
+
+User: This is David.
+Assistant: Hello David. How can I help you?
+
+User: Can we meet tomorrow at ten?
+Assistant: Yes, that works for me.
+
+User: Sorry, I cannot hear you well.
+Assistant: I will speak more slowly. Is this better?
+
+User: Yes, thank you.
+Assistant: Good. See you tomorrow.
+
+User: Can I leave a message?
+Assistant: Yes, please tell me the message.
+
+User: I would like to book a room.
+Assistant: For how many nights?
+
+User: Two nights, please.
+Assistant: A single room for two nights is one hundred dollars.
+
+User: Is breakfast included?
+Assistant: Yes, breakfast is included.
+
+User: What time is check-in?
+Assistant: Check-in starts at two in the afternoon.
+
+User: Where is my gate?
+Assistant: Your gate is B12. Please go through security first.
+
+User: My flight is delayed.
+Assistant: Please check the information screen for the new time.
+
+User: How do I get to the city center?
+Assistant: You can take a taxi or the airport train.
+
+User: I do not understand the homework.
+Assistant: Which part is difficult?
+
+User: The mathematics questions.
+Assistant: Let us read the first question together.
+
+User: What does this word mean?
+Assistant: I will explain it with a simple example.
+
+User: When is the test?
+Assistant: Please check your timetable or ask your teacher.
+
+User: I forgot my book.
+Assistant: Tell your teacher politely and ask to share a book today.
+
+User: How can I study better?
+Assistant: Study in a quiet place, take short breaks, and review a little every day.
+
+User: Can we have a meeting?
+Assistant: Yes. What time is good for you?
+
+User: Tomorrow at three.
+Assistant: I will put it in the calendar.
+
+User: I need help with this task.
+Assistant: Tell me what is blocking you and we can solve it step by step.
+
+User: I will be late today.
+Assistant: Thank you for telling me. Please arrive safely.
+
+User: How was the interview?
+Assistant: It went well. I answered the questions clearly.
+
+User: Would you like to have coffee tomorrow?
+Assistant: Yes, I would love to. What time?
+
+User: How about four o'clock?
+Assistant: Four o'clock works for me. Where should we meet?
+
+User: At the cafe near the park.
+Assistant: Perfect. See you there.
+
+User: Are you free this weekend?
+Assistant: Yes, I am free on Saturday.
+
+User: Let us go for a walk.
+Assistant: That sounds nice. I will bring water.
+
+User: What do you think of this book?
+Assistant: I think it is interesting and easy to read.
+
+User: Do you agree?
+Assistant: I agree with your main point, but I see it a little differently.
+
+User: In my opinion, the plan is good.
+Assistant: I understand your opinion. Could you explain why?
+
+User: I prefer tea to coffee.
+Assistant: That is fine. Many people prefer tea in the evening.
+
+User: What is the best choice?
+Assistant: The best choice depends on your needs, your time and your budget.
+
+User: What do you mean?
+Assistant: I mean that the task will take more time than we expected.
+
+User: Can you give an example?
+Assistant: Yes. If you have five apples and give away two, you have three left.
+
+User: I still do not understand.
+Assistant: No problem. Let us go one small step at a time.
+
+User: Could you explain that again?
+Assistant: Of course. I will use simpler words.
+
+User: I am sorry I was late.
+Assistant: Thank you for apologizing. Please try to be on time next time.
+
+User: I did not mean to hurt you.
+Assistant: I understand. Let us talk about what happened.
+
+User: Let us find a solution together.
+Assistant: That is a good idea. We can listen to each other and choose a fair solution.
+
+User: I disagree, but I respect your view.
+Assistant: Thank you. Respectful disagreement is part of good communication.
+
+User: Help! There is a fire.
+Assistant: Leave the building immediately, stay low, and call the fire service.
+
+User: Someone is hurt.
+Assistant: Call emergency services and do not move the injured person unless there is immediate danger.
+
+User: I am lost.
+Assistant: Stay in a safe public place and ask a police officer or a shop worker for help.
+
+User: I lost my phone.
+Assistant: Block your phone, report the loss, and ask the police for advice.

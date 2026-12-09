@@ -1,0 +1,107 @@
+A word problem describes a situation and asks a question. Read carefully, find the numbers, choose the operation and check the answer.
+
+Problem: Sam has 5 apples. He buys 3 more. How many apples does he have now?
+Solution: Add 5 and 3. 5 + 3 = 8. Sam has 8 apples.
+
+Problem: Anna has 12 stickers. She gives 4 to her friend. How many stickers does she have left?
+Solution: Subtract 4 from 12. 12 - 4 = 8. Anna has 8 stickers left.
+
+Problem: A box has 6 rows of pencils. Each row has 4 pencils. How many pencils are in the box?
+Solution: Multiply 6 by 4. 6 x 4 = 24. There are 24 pencils.
+
+Problem: 18 cookies are shared equally among 3 children. How many cookies does each child get?
+Solution: Divide 18 by 3. 18 / 3 = 6. Each child gets 6 cookies.
+
+Problem: A book has 120 pages. Tom has read 45 pages. How many pages are left?
+Solution: 120 - 45 = 75. There are 75 pages left.
+
+Problem: A shop sells 8 pens in one pack. How many pens are in 5 packs?
+Solution: 8 x 5 = 40. There are 40 pens in 5 packs.
+
+Problem: Maria has 20 dollars. She buys a book for 7 dollars and a pen for 3 dollars. How much money does she have left?
+Solution: First add the costs. 7 + 3 = 10. Then subtract from 20. 20 - 10 = 10. She has 10 dollars left.
+
+Problem: There are 15 boys and 13 girls in a class. How many students are in the class?
+Solution: 15 + 13 = 28. There are 28 students.
+
+Problem: A car travels 60 kilometers in one hour. How far does it travel in 3 hours?
+Solution: 60 x 3 = 180. The car travels 180 kilometers.
+
+Problem: A train travels 240 kilometers in 4 hours. What is its average speed?
+Solution: Speed is distance divided by time. 240 / 4 = 60. The average speed is 60 kilometers per hour.
+
+Problem: A rectangle is 8 meters long and 5 meters wide. What is its area?
+Solution: Area = length x width. 8 x 5 = 40. The area is 40 square meters.
+
+Problem: A square has a side of 7 centimeters. What is its perimeter?
+Solution: Perimeter = 4 x side. 4 x 7 = 28. The perimeter is 28 centimeters.
+
+Problem: A cube has a side of 3 centimeters. What is its volume?
+Solution: Volume = side x side x side. 3 x 3 x 3 = 27. The volume is 27 cubic centimeters.
+
+Problem: A recipe needs 2 eggs for 4 people. How many eggs are needed for 8 people?
+Solution: 8 people is twice 4 people, so use twice the eggs. 2 x 2 = 4. You need 4 eggs.
+
+Problem: A bottle holds 2 liters of water. How many milliliters is that?
+Solution: 1 liter = 1000 milliliters. 2 x 1000 = 2000. The bottle holds 2000 milliliters.
+
+Problem: A film starts at 7:30 p.m. and lasts 2 hours. What time does it end?
+Solution: 7:30 plus 2 hours is 9:30. The film ends at 9:30 p.m.
+
+Problem: A bus leaves at 8:15 a.m. and arrives at 9:00 a.m. How long is the journey?
+Solution: From 8:15 to 9:00 is 45 minutes. The journey takes 45 minutes.
+
+Problem: A pencil costs 2 dollars. How much do 6 pencils cost?
+Solution: 6 x 2 = 12. Six pencils cost 12 dollars.
+
+Problem: You have 100 dollars and spend 37 dollars. How much is left?
+Solution: 100 - 37 = 63. You have 63 dollars left.
+
+Problem: A farmer has 48 eggs. He puts them in boxes of 6. How many boxes does he need?
+Solution: 48 / 6 = 8. He needs 8 boxes.
+
+Problem: There are 7 days in a week. How many days are in 4 weeks?
+Solution: 7 x 4 = 28. There are 28 days in 4 weeks.
+
+Problem: A class has 24 students. Half of them are girls. How many girls are in the class?
+Solution: Half of 24 is 12. There are 12 girls.
+
+Problem: A pizza is cut into 8 equal slices. You eat 3 slices. What fraction of the pizza is left?
+Solution: 8 - 3 = 5 slices left. The fraction left is 5/8.
+
+Problem: A shirt costs 40 dollars and is on sale for 25% off. How much is the discount?
+Solution: 25% of 40 is 40 / 4 = 10. The discount is 10 dollars. The new price is 30 dollars.
+
+Problem: A tank holds 500 liters. It is 40% full. How many liters are in the tank?
+Solution: 40% of 500 is 0.40 x 500 = 200. The tank holds 200 liters.
+
+Problem: A number is multiplied by 4 and then 5 is added. The result is 21. What is the number?
+Solution: Work backward. 21 - 5 = 16. 16 / 4 = 4. The number is 4.
+
+Problem: The sum of two numbers is 20. One number is 7. What is the other number?
+Solution: 20 - 7 = 13. The other number is 13.
+
+Problem: A rope is 12 meters long. It is cut into 3 equal pieces. How long is each piece?
+Solution: 12 / 3 = 4. Each piece is 4 meters long.
+
+Problem: A shop had 90 books. It sold 35 in the morning and 20 in the afternoon. How many books are left?
+Solution: 35 + 20 = 55 sold. 90 - 55 = 35. There are 35 books left.
+
+Problem: A runner runs 5 kilometers every day. How far does she run in 6 days?
+Solution: 5 x 6 = 30. She runs 30 kilometers.
+
+Problem: A water bottle contains 750 milliliters. How many bottles are needed to fill 3 liters?
+Solution: 3 liters = 3000 milliliters. 3000 / 750 = 4. Four bottles are needed.
+
+Problem: A rectangle has an area of 24 square centimeters and a width of 4 centimeters. What is its length?
+Solution: Area = length x width. 24 / 4 = 6. The length is 6 centimeters.
+
+Problem: A triangle has a base of 10 centimeters and a height of 6 centimeters. What is its area?
+Solution: Area = (base x height) / 2. (10 x 6) / 2 = 30. The area is 30 square centimeters.
+
+Problem: A train has 8 cars. Each car can hold 60 people. How many people can the train hold?
+Solution: 8 x 60 = 480. The train can hold 480 people.
+
+Problem: There are 365 days in a common year. How many days are in 3 common years?
+Solution: 365 x 3 = 1095. There are 1095 days.
+

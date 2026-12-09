@@ -1,0 +1,68 @@
+Geometry is the study of shapes, sizes, positions and space.
+A point shows an exact position. A line is straight and goes on in both directions. A line segment has two end points. A ray starts at one point and goes on in one direction.
+Parallel lines stay the same distance apart and never meet. Perpendicular lines meet at a right angle.
+A right angle is exactly 90 degrees. A straight angle is 180 degrees. A full turn is 360 degrees.
+An acute angle is less than 90 degrees. An obtuse angle is more than 90 degrees and less than 180 degrees.
+A reflex angle is more than 180 degrees and less than 360 degrees.
+Two angles are complementary if they add up to 90 degrees.
+Two angles are supplementary if they add up to 180 degrees.
+
+A triangle has three sides and three angles. The angles inside a triangle add up to 180 degrees.
+An equilateral triangle has three equal sides and three equal angles of 60 degrees.
+An isosceles triangle has two equal sides and two equal angles.
+A scalene triangle has three sides of different lengths.
+A right triangle has one right angle of 90 degrees.
+A quadrilateral has four sides and four angles. The angles inside a quadrilateral add up to 360 degrees.
+A square has four equal sides and four right angles.
+A rectangle has four sides, opposite sides equal, and four right angles.
+A parallelogram has opposite sides parallel and equal.
+A rhombus has four equal sides.
+A trapezoid has one pair of parallel sides.
+A kite has two pairs of equal sides next to each other.
+A circle is a round shape. The center is the middle point. The radius is the distance from the center to the edge. The diameter is twice the radius.
+The circumference is the distance around a circle. The area is the space inside a circle.
+A polygon is a closed shape with straight sides. A pentagon has 5 sides. A hexagon has 6 sides. A heptagon has 7 sides. An octagon has 8 sides. A nonagon has 9 sides. A decagon has 10 sides.
+A regular polygon has all sides equal and all angles equal.
+
+Perimeter is the distance around a shape.
+The perimeter of a square is 4 times the side length. Perimeter = 4 x s.
+The perimeter of a rectangle is 2 times length plus 2 times width. Perimeter = 2 x (l + w).
+The perimeter of a triangle is the sum of its three sides.
+The perimeter of a circle is called the circumference. Circumference = 2 x pi x r.
+Pi is about 3.14159.
+
+Area is the amount of space inside a flat shape. Area is measured in square units, such as square centimeters or square meters.
+The area of a square is side times side. Area = s x s.
+The area of a rectangle is length times width. Area = l x w.
+The area of a triangle is one half times base times height. Area = (b x h) / 2.
+The area of a parallelogram is base times height. Area = b x h.
+The area of a trapezoid is one half times the sum of the parallel sides times the height.
+The area of a circle is pi times radius squared. Area = pi x r x r.
+Example: A rectangle is 5 cm long and 3 cm wide. Its area is 5 x 3 = 15 square centimeters.
+Example: A square has a side of 4 m. Its area is 4 x 4 = 16 square meters. Its perimeter is 4 x 4 = 16 m.
+Example: A triangle has a base of 6 cm and a height of 4 cm. Its area is (6 x 4) / 2 = 12 square centimeters.
+Example: A circle has a radius of 3 cm. Its area is about 3.14159 x 3 x 3 = 28.27 square centimeters.
+
+Volume is the amount of space inside a solid. Volume is measured in cubic units.
+The volume of a cube is side times side times side. Volume = s x s x s.
+The volume of a rectangular box is length times width times height. Volume = l x w x h.
+The volume of a cylinder is pi times radius squared times height.
+The volume of a sphere is four thirds times pi times radius cubed.
+Example: A cube has a side of 2 cm. Its volume is 2 x 2 x 2 = 8 cubic centimeters.
+Example: A box is 4 m long, 3 m wide and 2 m high. Its volume is 4 x 3 x 2 = 24 cubic meters.
+
+A 2D shape is flat. A 3D shape has length, width and height.
+Cubes, rectangular prisms, spheres, cylinders, cones and pyramids are 3D shapes.
+A cube has 6 square faces, 12 edges and 8 corners.
+A rectangular prism has 6 rectangular faces, 12 edges and 8 corners.
+A sphere has one curved surface and no edges or corners.
+A cylinder has two circular faces and one curved surface.
+A cone has one circular face and one curved surface that meets at a point.
+A pyramid has a polygon base and triangular faces that meet at a point.
+
+Symmetry: A shape has line symmetry when it can be folded into two matching halves.
+A square has four lines of symmetry. A rectangle has two. A circle has infinitely many.
+A shape has rotational symmetry when it looks the same after a turn.
+Congruent shapes have the same size and shape. Similar shapes have the same shape but may be different sizes.
+A coordinate plane has a horizontal x-axis and a vertical y-axis. A point is written as (x, y).
+The point (0, 0) is the origin. Positive x is to the right. Positive y is up.

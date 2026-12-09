@@ -1,0 +1,81 @@
+Measurement tells us the size, length, weight, volume, time or temperature of something.
+We measure length with a ruler or a tape measure.
+The basic metric unit of length is the meter.
+1 meter = 100 centimeters.
+1 meter = 1000 millimeters.
+1 kilometer = 1000 meters.
+1 centimeter = 10 millimeters.
+Common metric lengths: millimeter (mm), centimeter (cm), meter (m), kilometer (km).
+Imperial lengths: inch (in), foot (ft), yard (yd), mile (mi).
+1 foot = 12 inches.
+1 yard = 3 feet.
+1 mile = 5280 feet.
+1 inch is about 2.54 centimeters.
+1 mile is about 1.609 kilometers.
+
+Mass tells how heavy something is. In everyday language we often call it weight.
+The basic metric unit of mass is the kilogram.
+1 kilogram = 1000 grams.
+1 gram = 1000 milligrams.
+1 metric ton = 1000 kilograms.
+Common units: milligram (mg), gram (g), kilogram (kg), ton (t).
+Imperial units: ounce (oz), pound (lb). 1 pound = 16 ounces.
+1 kilogram is about 2.2 pounds.
+
+Volume and capacity tell how much space a liquid or object takes.
+The basic metric unit of capacity is the liter.
+1 liter = 1000 milliliters.
+1 milliliter = 0.001 liters.
+1 cubic meter = 1000 liters.
+Common units: milliliter (ml), liter (L), cubic centimeter (cm3), cubic meter (m3).
+Imperial units: cup, pint, quart, gallon.
+1 gallon is about 3.785 liters.
+1 cup is about 240 milliliters.
+
+Temperature tells how hot or cold something is.
+Celsius and Fahrenheit are two temperature scales.
+Water freezes at 0 degrees Celsius and boils at 100 degrees Celsius.
+Water freezes at 32 degrees Fahrenheit and boils at 212 degrees Fahrenheit.
+Normal human body temperature is about 37 degrees Celsius or 98.6 degrees Fahrenheit.
+Room temperature is about 20 to 22 degrees Celsius.
+A hot summer day may be 30 to 35 degrees Celsius.
+Formula: Fahrenheit = Celsius x 9/5 + 32.
+Formula: Celsius = (Fahrenheit - 32) x 5/9.
+
+Time tells when things happen and how long they last.
+60 seconds = 1 minute.
+60 minutes = 1 hour.
+24 hours = 1 day.
+7 days = 1 week.
+About 30 days = 1 month.
+12 months = 1 year.
+365 days = 1 common year.
+366 days = 1 leap year.
+10 years = 1 decade.
+100 years = 1 century.
+1000 years = 1 millennium.
+A day has 24 hours. A day has 1440 minutes. A day has 86400 seconds.
+A week has 7 days. A month has 28, 29, 30 or 31 days. A year has 12 months.
+January has 31 days. February has 28 days in a common year and 29 days in a leap year. March has 31 days. April has 30 days. May has 31 days. June has 30 days. July has 31 days. August has 31 days. September has 30 days. October has 31 days. November has 30 days. December has 31 days.
+A leap year happens about every four years. A year is a leap year if it is divisible by 4, except for years divisible by 100 unless they are also divisible by 400.
+The 12-hour clock uses a.m. and p.m. The 24-hour clock counts from 00:00 to 23:59.
+1:00 p.m. is 13:00 in the 24-hour clock.
+6:30 p.m. is 18:30 in the 24-hour clock.
+12:00 noon is 12:00. 12:00 midnight is 00:00.
+
+Money is used to buy and sell things.
+Many countries use a basic currency unit and a smaller unit.
+The United States uses the dollar. 1 dollar = 100 cents.
+The euro is used in many European countries. 1 euro = 100 cents.
+The Turkish lira is used in Turkey. 1 lira = 100 kurus.
+The British pound is used in the United Kingdom. 1 pound = 100 pence.
+Coins and notes have different values. You can add them to find a total.
+If you have 2 dollars and 50 cents, you have 250 cents.
+If an item costs 3 dollars and you pay with 5 dollars, your change is 2 dollars.
+Budgeting means planning how to spend and save money.
+Needs are things you must have, such as food, water and shelter. Wants are things you would like but do not need.
+
+Perimeter, area and volume are measurements of shapes.
+Speed is distance divided by time.
+If a car travels 120 kilometers in 2 hours, its average speed is 60 kilometers per hour.
+Density is mass divided by volume.

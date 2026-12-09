@@ -92,6 +92,7 @@ cls train <dataset> --output <model.cls> [options]
 | `--checkpoint-dir <dir>` | none | directory for per-epoch checkpoints |
 | `--checkpoint-every <n>` | `1` | epochs between checkpoints |
 | `--resume <model.cls>` | none | continue from an existing model |
+| `--chat-format <name>` | none | train dialogue examples one by one; only `user-assistant` is supported |
 | `--print-config` | off | print the resolved configuration as JSON to stdout |
 
 The learning rate follows a short warmup (about 5% of steps) and a cosine decay
@@ -100,6 +101,22 @@ to 10% of the base rate. Gradients are clipped before the AdamW update.
 `--resume` reuses the architecture and tokenizer stored in the model and starts
 from its weights. Optimizer moments and RNG state are not restored in this
 version; the run restarts them.
+
+### Chat fine-tuning
+
+Base training reads files as continuous prose. Dialogue behaviour is taught in a
+second pass with `--chat-format user-assistant`. In this mode each example is
+separated by a blank line and must use the two role prefixes:
+
+```text
+User: What color is the sky?
+Assistant: The sky is blue during the day.
+```
+
+Every example is encoded on its own with BOS/EOS, then split only if it is
+longer than the context. The resulting model stores `chat.format=user-assistant`
+and `training.mode=chat` in its metadata, so `cls run` switches to dialogue mode
+automatically.
 
 Examples:
 
@@ -111,6 +128,9 @@ cls train examples/data --output build/demo.cls \
 cls train data --output build/run.cls --checkpoint-dir build/checkpoints --checkpoint-every 5
 
 cls train data --output build/more.cls --resume build/run.cls --epochs 10
+
+cls train TrainingSet/Chat --output build/chat.cls --resume build/base.cls \
+  --chat-format user-assistant --epochs 20 --batch 8 --lr 0.00005
 ```
 
 During training the CLI logs `Train:Step`, `Train:Epoch` and finally
@@ -142,15 +162,19 @@ cls run <model.cls> [--prompt <text>] [options]
 | `--ctx <n>` | model context | per-run context limit, clamped to the model value |
 | `--backend <auto|cpu|gpu>` | `auto` | `auto` resolves to CPU; `gpu` warns and runs on CPU |
 | `--stream` / `--no-stream` | stream | print tokens as they are produced or collect them |
+| `--chat` / `--no-chat` | from metadata | force or disable `User:`/`Assistant:` prompting |
 | `--full` | off | full checksum verification before loading |
 
 Interactive commands: `/help`, `/reset`, `/tokens`, `/exit` (or `/quit`).
 
-Generation stops on the EOS token. The CLI logs `Session:Generate` with token
-count, duration and tokens per second.
+Generation stops on the EOS token. In chat mode the prompt is wrapped as
+`User: <text>` followed by `Assistant:`, generation stops when the model starts a
+new `User:` turn, and the visible answer is kept in context for follow-up turns.
+The CLI logs `Session:Generate` with token count, duration and tokens per second.
 
 ```sh
 cls run build/demo.cls --prompt "The runtime" --max-tokens 64 --temp 0.7 --top-k 40
+cls run build/chat.cls --prompt "Hello" --max-tokens 96
 cls --debug run build/demo.cls --prompt "hello" --full
 ```
 

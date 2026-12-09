@@ -5,6 +5,19 @@ container (`.cls`), runs a decoder-only Transformer on the CPU, trains the same
 model from a text dataset, and exposes the whole lifecycle through a stable C
 ABI that can be consumed from C, C++ and other languages.
 
+## Author and research
+
+CLS is a research and experimentation project by **İbrahim Anadol**
+(`@ibrahimanadol`).
+
+- Website: <https://ibrahimanadol.rf.gd>
+- GitHub: <https://github.com/ibrahimanadol/CLS>
+- Copyright: © 2026 İbrahim Anadol
+
+The software is distributed under the MIT License. Model weights and training
+data are separate research artifacts; check their accompanying documentation
+before redistribution.
+
 The project keeps the original "continual learning / expert blocks" idea in the
 model format: the CLS3 expert table can describe named parameter blocks before
 the training code that uses them is complete. Everything else in this
@@ -164,6 +177,32 @@ Small datasets overfit quickly. The included `examples/data/sample.txt` is a
 smoke-test corpus, not a quality benchmark. Evaluation loss can look worse than
 training loss because the held-out tail is tiny.
 
+### Dialogue fine-tuning
+
+Keep knowledge data as plain prose. Teach the question/answer behaviour in a
+second pass with a small dialogue set and `--chat-format user-assistant`:
+
+```text
+User: What is the capital of France?
+Assistant: The capital of France is Paris.
+```
+
+Examples are separated by blank lines. Each one is encoded with its own BOS/EOS
+and is not merged with neighbouring examples. The output model records
+`chat.format=user-assistant`, so `cls run` wraps prompts as `User: ...` /
+`Assistant: ...` automatically and stops when the model starts a new user turn.
+Use `--chat` or `--no-chat` to override the stored mode.
+
+```sh
+cls train TrainingSet/Core --output models/N0lanV3-base.cls \
+  --vocab 2048 --context 128 --embd 128 --heads 4 --layers 4 --ffn 320 \
+  --epochs 80 --batch 8 --lr 0.0004 --stride 64
+
+cls train TrainingSet/Chat --output models/N0lanV3.cls \
+  --resume models/N0lanV3-base.cls --chat-format user-assistant \
+  --epochs 20 --batch 8 --lr 0.00005
+```
+
 ## Model format
 
 CLS3 is a self-describing, 64-byte-aligned, mmap-friendly container:
@@ -270,7 +309,9 @@ src/api/            C ABI implementation
 src/cli/            command-line interface
 tests/              engine and SDK tests
 examples/           C SDK example and sample corpus
-docs/               CLI, format and SDK documentation
+TrainingSet/        hand-written English corpus: Core knowledge and Chat dialogue
+models/             locally trained model artifacts (not committed)
+docs/               CLI, format, SDK and next-phase planning documentation
 legacy/             pre-rewrite sources kept for reference only
 ```
 
@@ -283,6 +324,10 @@ experiments can be studied or converted later.
 - M3: GPU tensor residency and layer offload for full inference, not just matmul.
 - M4: ABI hardening, packaging, more language bindings, streaming API polish.
 - M5: continual-learning expert training, routing and checkpoint merging.
+
+The detailed next-generation plan (core-resident model, on-demand experts,
+chat/system-prompt layer, and the parameter/context/vocabulary/hardware
+upgrades) is in [`docs/plan.md`](docs/plan.md).
 
 ## Limitations and risks
 

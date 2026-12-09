@@ -1,0 +1,399 @@
+Addition means putting numbers together to find a total.
+The answer to an addition problem is called the sum.
+The symbol + means plus. The symbol = means equals.
+0 + 0 = 0
+0 + 1 = 1
+0 + 2 = 2
+0 + 3 = 3
+0 + 4 = 4
+0 + 5 = 5
+0 + 6 = 6
+0 + 7 = 7
+0 + 8 = 8
+0 + 9 = 9
+0 + 10 = 10
+1 + 0 = 1
+1 + 1 = 2
+1 + 2 = 3
+1 + 3 = 4
+1 + 4 = 5
+1 + 5 = 6
+1 + 6 = 7
+1 + 7 = 8
+1 + 8 = 9
+1 + 9 = 10
+1 + 10 = 11
+2 + 0 = 2
+2 + 1 = 3
+2 + 2 = 4
+2 + 3 = 5
+2 + 4 = 6
+2 + 5 = 7
+2 + 6 = 8
+2 + 7 = 9
+2 + 8 = 10
+2 + 9 = 11
+2 + 10 = 12
+3 + 0 = 3
+3 + 1 = 4
+3 + 2 = 5
+3 + 3 = 6
+3 + 4 = 7
+3 + 5 = 8
+3 + 6 = 9
+3 + 7 = 10
+3 + 8 = 11
+3 + 9 = 12
+3 + 10 = 13
+4 + 0 = 4
+4 + 1 = 5
+4 + 2 = 6
+4 + 3 = 7
+4 + 4 = 8
+4 + 5 = 9
+4 + 6 = 10
+4 + 7 = 11
+4 + 8 = 12
+4 + 9 = 13
+4 + 10 = 14
+5 + 0 = 5
+5 + 1 = 6
+5 + 2 = 7
+5 + 3 = 8
+5 + 4 = 9
+5 + 5 = 10
+5 + 6 = 11
+5 + 7 = 12
+5 + 8 = 13
+5 + 9 = 14
+5 + 10 = 15
+6 + 0 = 6
+6 + 1 = 7
+6 + 2 = 8
+6 + 3 = 9
+6 + 4 = 10
+6 + 5 = 11
+6 + 6 = 12
+6 + 7 = 13
+6 + 8 = 14
+6 + 9 = 15
+6 + 10 = 16
+7 + 0 = 7
+7 + 1 = 8
+7 + 2 = 9
+7 + 3 = 10
+7 + 4 = 11
+7 + 5 = 12
+7 + 6 = 13
+7 + 7 = 14
+7 + 8 = 15
+7 + 9 = 16
+7 + 10 = 17
+8 + 0 = 8
+8 + 1 = 9
+8 + 2 = 10
+8 + 3 = 11
+8 + 4 = 12
+8 + 5 = 13
+8 + 6 = 14
+8 + 7 = 15
+8 + 8 = 16
+8 + 9 = 17
+8 + 10 = 18
+9 + 0 = 9
+9 + 1 = 10
+9 + 2 = 11
+9 + 3 = 12
+9 + 4 = 13
+9 + 5 = 14
+9 + 6 = 15
+9 + 7 = 16
+9 + 8 = 17
+9 + 9 = 18
+9 + 10 = 19
+10 + 0 = 10
+10 + 1 = 11
+10 + 2 = 12
+10 + 3 = 13
+10 + 4 = 14
+10 + 5 = 15
+10 + 6 = 16
+10 + 7 = 17
+10 + 8 = 18
+10 + 9 = 19
+10 + 10 = 20
+
+Subtraction means taking one number away from another.
+The answer to a subtraction problem is called the difference.
+The symbol - means minus.
+0 - 0 = 0
+1 - 0 = 1
+1 - 1 = 0
+2 - 0 = 2
+2 - 1 = 1
+2 - 2 = 0
+3 - 0 = 3
+3 - 1 = 2
+3 - 2 = 1
+3 - 3 = 0
+4 - 0 = 4
+4 - 1 = 3
+4 - 2 = 2
+4 - 3 = 1
+4 - 4 = 0
+5 - 0 = 5
+5 - 1 = 4
+5 - 2 = 3
+5 - 3 = 2
+5 - 4 = 1
+5 - 5 = 0
+6 - 0 = 6
+6 - 1 = 5
+6 - 2 = 4
+6 - 3 = 3
+6 - 4 = 2
+6 - 5 = 1
+6 - 6 = 0
+7 - 0 = 7
+7 - 1 = 6
+7 - 2 = 5
+7 - 3 = 4
+7 - 4 = 3
+7 - 5 = 2
+7 - 6 = 1
+7 - 7 = 0
+8 - 0 = 8
+8 - 1 = 7
+8 - 2 = 6
+8 - 3 = 5
+8 - 4 = 4
+8 - 5 = 3
+8 - 6 = 2
+8 - 7 = 1
+8 - 8 = 0
+9 - 0 = 9
+9 - 1 = 8
+9 - 2 = 7
+9 - 3 = 6
+9 - 4 = 5
+9 - 5 = 4
+9 - 6 = 3
+9 - 7 = 2
+9 - 8 = 1
+9 - 9 = 0
+10 - 0 = 10
+10 - 1 = 9
+10 - 2 = 8
+10 - 3 = 7
+10 - 4 = 6
+10 - 5 = 5
+10 - 6 = 4
+10 - 7 = 3
+10 - 8 = 2
+10 - 9 = 1
+10 - 10 = 0
+
+Multiplication is repeated addition.
+The answer to a multiplication problem is called the product.
+The symbol x or * means times. The symbol / means divided by.
+1 x 1 = 1
+1 x 2 = 2
+1 x 3 = 3
+1 x 4 = 4
+1 x 5 = 5
+1 x 6 = 6
+1 x 7 = 7
+1 x 8 = 8
+1 x 9 = 9
+1 x 10 = 10
+1 x 11 = 11
+1 x 12 = 12
+2 x 1 = 2
+2 x 2 = 4
+2 x 3 = 6
+2 x 4 = 8
+2 x 5 = 10
+2 x 6 = 12
+2 x 7 = 14
+2 x 8 = 16
+2 x 9 = 18
+2 x 10 = 20
+2 x 11 = 22
+2 x 12 = 24
+3 x 1 = 3
+3 x 2 = 6
+3 x 3 = 9
+3 x 4 = 12
+3 x 5 = 15
+3 x 6 = 18
+3 x 7 = 21
+3 x 8 = 24
+3 x 9 = 27
+3 x 10 = 30
+3 x 11 = 33
+3 x 12 = 36
+4 x 1 = 4
+4 x 2 = 8
+4 x 3 = 12
+4 x 4 = 16
+4 x 5 = 20
+4 x 6 = 24
+4 x 7 = 28
+4 x 8 = 32
+4 x 9 = 36
+4 x 10 = 40
+4 x 11 = 44
+4 x 12 = 48
+5 x 1 = 5
+5 x 2 = 10
+5 x 3 = 15
+5 x 4 = 20
+5 x 5 = 25
+5 x 6 = 30
+5 x 7 = 35
+5 x 8 = 40
+5 x 9 = 45
+5 x 10 = 50
+5 x 11 = 55
+5 x 12 = 60
+6 x 1 = 6
+6 x 2 = 12
+6 x 3 = 18
+6 x 4 = 24
+6 x 5 = 30
+6 x 6 = 36
+6 x 7 = 42
+6 x 8 = 48
+6 x 9 = 54
+6 x 10 = 60
+6 x 11 = 66
+6 x 12 = 72
+7 x 1 = 7
+7 x 2 = 14
+7 x 3 = 21
+7 x 4 = 28
+7 x 5 = 35
+7 x 6 = 42
+7 x 7 = 49
+7 x 8 = 56
+7 x 9 = 63
+7 x 10 = 70
+7 x 11 = 77
+7 x 12 = 84
+8 x 1 = 8
+8 x 2 = 16
+8 x 3 = 24
+8 x 4 = 32
+8 x 5 = 40
+8 x 6 = 48
+8 x 7 = 56
+8 x 8 = 64
+8 x 9 = 72
+8 x 10 = 80
+8 x 11 = 88
+8 x 12 = 96
+9 x 1 = 9
+9 x 2 = 18
+9 x 3 = 27
+9 x 4 = 36
+9 x 5 = 45
+9 x 6 = 54
+9 x 7 = 63
+9 x 8 = 72
+9 x 9 = 81
+9 x 10 = 90
+9 x 11 = 99
+9 x 12 = 108
+10 x 1 = 10
+10 x 2 = 20
+10 x 3 = 30
+10 x 4 = 40
+10 x 5 = 50
+10 x 6 = 60
+10 x 7 = 70
+10 x 8 = 80
+10 x 9 = 90
+10 x 10 = 100
+10 x 11 = 110
+10 x 12 = 120
+11 x 1 = 11
+11 x 2 = 22
+11 x 3 = 33
+11 x 4 = 44
+11 x 5 = 55
+11 x 6 = 66
+11 x 7 = 77
+11 x 8 = 88
+11 x 9 = 99
+11 x 10 = 110
+11 x 11 = 121
+11 x 12 = 132
+12 x 1 = 12
+12 x 2 = 24
+12 x 3 = 36
+12 x 4 = 48
+12 x 5 = 60
+12 x 6 = 72
+12 x 7 = 84
+12 x 8 = 96
+12 x 9 = 108
+12 x 10 = 120
+12 x 11 = 132
+12 x 12 = 144
+
+Division means splitting a number into equal parts.
+The answer to a division problem is called the quotient.
+Division is the opposite of multiplication.
+6 / 2 = 3 because 3 x 2 = 6.
+10 / 5 = 2 because 2 x 5 = 10.
+12 / 3 = 4 because 4 x 3 = 12.
+12 / 4 = 3 because 3 x 4 = 12.
+15 / 3 = 5 because 5 x 3 = 15.
+15 / 5 = 3 because 3 x 5 = 15.
+16 / 4 = 4 because 4 x 4 = 16.
+18 / 2 = 9 because 9 x 2 = 18.
+18 / 3 = 6 because 6 x 3 = 18.
+18 / 6 = 3 because 3 x 6 = 18.
+20 / 4 = 5 because 5 x 4 = 20.
+20 / 5 = 4 because 4 x 5 = 20.
+21 / 3 = 7 because 7 x 3 = 21.
+24 / 4 = 6 because 6 x 4 = 24.
+24 / 6 = 4 because 4 x 6 = 24.
+24 / 8 = 3 because 3 x 8 = 24.
+25 / 5 = 5 because 5 x 5 = 25.
+27 / 3 = 9 because 9 x 3 = 27.
+30 / 5 = 6 because 6 x 5 = 30.
+30 / 6 = 5 because 5 x 6 = 30.
+32 / 4 = 8 because 8 x 4 = 32.
+36 / 6 = 6 because 6 x 6 = 36.
+40 / 5 = 8 because 8 x 5 = 40.
+42 / 6 = 7 because 7 x 6 = 42.
+48 / 6 = 8 because 8 x 6 = 48.
+49 / 7 = 7 because 7 x 7 = 49.
+54 / 6 = 9 because 9 x 6 = 54.
+56 / 7 = 8 because 8 x 7 = 56.
+63 / 7 = 9 because 9 x 7 = 63.
+64 / 8 = 8 because 8 x 8 = 64.
+72 / 8 = 9 because 9 x 8 = 72.
+72 / 9 = 8 because 8 x 9 = 72.
+81 / 9 = 9 because 9 x 9 = 81.
+90 / 10 = 9 because 9 x 10 = 90.
+100 / 10 = 10 because 10 x 10 = 100.
+108 / 12 = 9 because 9 x 12 = 108.
+120 / 10 = 12 because 12 x 10 = 120.
+144 / 12 = 12 because 12 x 12 = 144.
+
+Order of operations: First do anything inside parentheses. Then do multiplication and division from left to right. Then do addition and subtraction from left to right.
+Example: 2 + 3 x 4 = 2 + 12 = 14.
+Example: (2 + 3) x 4 = 5 x 4 = 20.
+Example: 10 - 4 / 2 = 10 - 2 = 8.
+Example: 6 + 2 x 5 - 3 = 6 + 10 - 3 = 13.
+Example: (8 - 2) / 3 + 1 = 6 / 3 + 1 = 2 + 1 = 3.
+Adding zero does not change a number. 7 + 0 = 7.
+Multiplying by one does not change a number. 7 x 1 = 7.
+Multiplying by zero gives zero. 7 x 0 = 0.
+Dividing by zero is not allowed.
+Addition is commutative: 3 + 5 = 5 + 3.
+Multiplication is commutative: 4 x 6 = 6 x 4.
+Addition is associative: (1 + 2) + 3 = 1 + (2 + 3).
+Multiplication is associative: (2 x 3) x 4 = 2 x (3 x 4).

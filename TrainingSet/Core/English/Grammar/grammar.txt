@@ -1,0 +1,88 @@
+English grammar describes how words work together to make sentences.
+A noun names a person, place, thing or idea. Examples: teacher, city, table, honesty.
+A common noun names a general person, place or thing. Examples: boy, school, dog, river.
+A proper noun names a specific person, place or thing and begins with a capital letter. Examples: Ali, London, Monday, Mount Everest.
+A singular noun names one thing. Example: one cat.
+A plural noun names more than one thing. Example: two cats.
+Most plural nouns add S. Examples: book becomes books, pen becomes pens, car becomes cars.
+Nouns ending in S, X, Z, CH or SH add ES. Examples: bus becomes buses, box becomes boxes, watch becomes watches, brush becomes brushes.
+Nouns ending in a consonant and Y change Y to I and add ES. Examples: city becomes cities, baby becomes babies.
+Some nouns end in F or FE and change to VES. Examples: leaf becomes leaves, knife becomes knives.
+Some plural nouns are irregular. Examples: man becomes men, woman becomes women, child becomes children, foot becomes feet, tooth becomes teeth, mouse becomes mice.
+A verb describes an action or a state. Examples: run, eat, think, be, seem.
+An action verb shows what someone or something does. Example: She writes a letter.
+A linking verb connects the subject to a description. Examples: is, are, was, were, seem, become.
+An adjective describes a noun or pronoun. Examples: red, tall, happy, old, beautiful.
+An adverb describes a verb, adjective or adverb. Examples: quickly, very, carefully, yesterday.
+A pronoun replaces a noun. Examples: I, you, he, she, it, we, they, me, him, her, us, them.
+A possessive pronoun shows ownership. Examples: mine, yours, his, hers, ours, theirs.
+A preposition shows a relationship of place or time. Examples: in, on, under, behind, before, after, between.
+A conjunction connects words or groups of words. Examples: and, but, or, because, so, although.
+An article introduces a noun. The articles are a, an and the.
+Use A before a consonant sound. Example: a book, a cat, a university.
+Use AN before a vowel sound. Example: an apple, an egg, an hour.
+Use THE when the listener knows which thing you mean. Example: the sun, the book on the table.
+An interjection expresses emotion. Examples: oh, wow, oops, hello.
+A sentence expresses a complete thought.
+Every sentence has a subject and a predicate.
+The subject tells who or what the sentence is about. Example: The dog barks. The subject is the dog.
+The predicate tells what the subject does or is. Example: The dog barks. The predicate is barks.
+A simple sentence has one independent clause. Example: I like tea.
+A compound sentence joins two independent clauses with a conjunction. Example: I like tea, but she likes coffee.
+A complex sentence has an independent clause and a dependent clause. Example: I stayed home because it was raining.
+A question asks for information and ends with a question mark. Example: Where are you going?
+A command tells someone to do something. Example: Close the door.
+An exclamation shows strong feeling and ends with an exclamation mark. Example: What a beautiful day!
+
+The present simple tense describes habits and facts. Example: I walk to school every day.
+The present continuous tense describes actions happening now. Example: I am walking to school.
+The present perfect tense connects the past to the present. Example: I have walked to school many times.
+The past simple tense describes a finished action. Example: I walked to school yesterday.
+The past continuous tense describes a past action in progress. Example: I was walking to school at eight.
+The past perfect tense describes an action before another past action. Example: I had walked to school before it rained.
+The future simple tense describes a future action. Example: I will walk to school tomorrow.
+The future continuous tense describes an action in progress in the future. Example: I will be walking to school at eight.
+The future perfect tense describes an action completed before a future time. Example: I will have walked to school by nine.
+The verb BE has the forms am, is, are in the present and was, were in the past.
+I am happy. You are happy. He is happy. She is happy. It is happy. We are happy. They are happy.
+I was tired. You were tired. He was tired. She was tired. It was tired. We were tired. They were tired.
+
+To form a negative sentence with BE, add NOT after the verb. Example: She is not ready.
+To form a negative sentence with most verbs, use DO NOT or DOES NOT. Example: I do not like coffee. He does not like tea.
+To form a negative past sentence with most verbs, use DID NOT. Example: They did not arrive.
+To ask a question with BE, put the verb before the subject. Example: Are you ready?
+To ask a question with most verbs, use DO or DOES. Example: Do you like music? Does she work here?
+To ask a past question, use DID. Example: Did you see the film?
+The base form of a verb is its dictionary form. Example: walk, eat, write.
+The past form of a regular verb adds ED. Example: walk becomes walked, play becomes played.
+The past participle of a regular verb also adds ED. Example: I have walked. I have played.
+Some verbs are irregular. Examples: go becomes went and gone, see becomes saw and seen, eat becomes ate and eaten, write becomes wrote and written.
+The -ing form is used in continuous tenses. Example: walking, eating, writing.
+
+Comparative adjectives compare two things. Add ER to short adjectives. Example: taller, faster, older.
+Use MORE with longer adjectives. Example: more beautiful, more interesting.
+Superlative adjectives compare three or more things. Add EST to short adjectives. Example: tallest, fastest, oldest.
+Use MOST with longer adjectives. Example: most beautiful, most interesting.
+Some comparatives are irregular. Examples: good becomes better and best, bad becomes worse and worst, far becomes farther and farthest.
+Use THAN after a comparative. Example: A horse is faster than a dog.
+
+Punctuation makes writing clear.
+A period ends a statement. Example: The sky is blue.
+A question mark ends a question. Example: Why is the sky blue?
+An exclamation mark ends an exclamation. Example: Look out!
+A comma separates items in a list. Example: I bought apples, bananas and oranges.
+A comma separates a dependent clause from the main clause. Example: When I arrived, we ate dinner.
+An apostrophe shows possession or a contraction. Example: the boy's book, do not becomes don't.
+A colon introduces a list or explanation. Example: You need three things: paper, pen and time.
+A semicolon joins two closely related sentences. Example: I was tired; I went to bed.
+Quotation marks show someone's exact words. Example: She said, "I am ready."
+
+Common mistake: Do not use double negatives. Say "I do not have any money" instead of "I do not have no money."
+Common mistake: A subject and verb must agree. Say "She walks" not "She walk."
+Common mistake: Use "your" for possession and "you're" for "you are."
+Common mistake: Use "its" for possession and "it's" for "it is."
+Common mistake: Use "there" for a place, "their" for possession and "they're" for "they are."
+Common mistake: Use "to" for direction or purpose, "too" for also or excessive and "two" for the number.
+Common mistake: Do not put a comma between a subject and its verb. Say "The dog that barks is mine" not "The dog, that barks, is mine."
+Common mistake: A complete sentence needs a subject and a verb. "Because I was tired" is not complete without a main clause.
+
