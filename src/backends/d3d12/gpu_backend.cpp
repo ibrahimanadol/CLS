@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 #if defined(_WIN32) && defined(CLS_HAS_D3D12)
@@ -184,24 +185,30 @@ struct GpuBackend::Impl {
         if (!check(hr, "CreateDXGIFactory1", error)) return false;
 
         ComPtr<IDXGIAdapter1> selected;
+        ComPtr<ID3D12Device> selected_device;
+        SIZE_T selected_memory = 0;
         for (UINT index = 0;; ++index) {
             ComPtr<IDXGIAdapter1> candidate;
             if (factory->EnumAdapters1(index, &candidate) == DXGI_ERROR_NOT_FOUND) break;
             DXGI_ADAPTER_DESC1 description{};
             if (FAILED(candidate->GetDesc1(&description))) continue;
             if (description.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
+            ComPtr<ID3D12Device> candidate_device;
             if (SUCCEEDED(D3D12CreateDevice(candidate.Get(), D3D_FEATURE_LEVEL_11_0,
-                                            IID_PPV_ARGS(&device)))) {
+                                            IID_PPV_ARGS(&candidate_device))) &&
+                (!selected || description.DedicatedVideoMemory > selected_memory)) {
                 selected = candidate;
+                selected_device = std::move(candidate_device);
+                selected_memory = description.DedicatedVideoMemory;
                 const std::wstring wide(description.Description);
                 adapter.assign(wide.begin(), wide.end());
-                break;
             }
         }
-        if (!device) {
+        if (!selected_device) {
             error = "no D3D12-capable hardware adapter was found";
             return false;
         }
+        device = std::move(selected_device);
 
         D3D12_COMMAND_QUEUE_DESC queue_description{};
         queue_description.Type = D3D12_COMMAND_LIST_TYPE_COMPUTE;
