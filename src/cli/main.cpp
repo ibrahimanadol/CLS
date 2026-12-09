@@ -1,619 +1,1008 @@
-#include "cls/backend.hpp"
-#include "cls/chat.hpp"
-#include "cls/config.hpp"
-#include "cls/kernels.hpp"
-#include "cls/model.hpp"
-#include "cls/ngram.hpp"
-#include "cls/scanner.hpp"
-#include "cls/service.hpp"
+#include "cls/bpe.hpp"
+#include "cls/cls3.hpp"
+#include "cls/gpu.hpp"
+#include "cls/log.hpp"
+#include "cls/runtime.hpp"
+#include "cls/sampler.hpp"
+#include "cls/transformer.hpp"
+#include "cls/util.hpp"
+#include "cls/version.hpp"
 
-#include <filesystem>
-#include <iomanip>
-#include <iostream>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <memory>
+#include <optional>
+#include <random>
+#include <set>
 #include <string>
-#include <string_view>
-#include <numeric>
 #include <vector>
-#ifdef _WIN32
-#include <windows.h>
-#include <shellapi.h>
-#include <psapi.h>
-#include "cls/d3d12_backend.hpp"
-#elif defined(__unix__) || defined(__APPLE__)
-#include <sys/resource.h>
+
+#if defined(_WIN32)
+#include <io.h>
+#define CLS_ISATTY _isatty(_fileno(stdin))
+#else
+#include <unistd.h>
+#define CLS_ISATTY isatty(fileno(stdin))
 #endif
 
 namespace {
 
-struct Args {
-    std::vector<std::string> pos;
-    std::string dataset = "./TrainingSet";
-    std::string model = "n0lanv3.cls";
-    std::string output = "n0lanv3.cls";
-    std::string backend = "auto";
-    std::string prompt;
-    std::string history;
-    std::string against;
-    std::string premises;
-    std::string query;
-    std::string message;
-    std::string config_path;
-    std::string model_name = "n0lanv3";
-    std::string parse_error;
-    std::uint32_t epochs = 12;
-    std::uint32_t hidden_size = 64;
-    std::uint32_t vocabulary_limit = 384;
-    std::uint32_t truncation = 32;
-    std::uint32_t seed = 1234;
-    std::uint32_t smoothing = 1;
-    std::uint32_t top_k = 40;
-    float temperature = 0.8f;
-    float learning_rate = 0.01f;
-    std::size_t max_bytes = 200;
-    bool output_specified = false;
-    bool think = false;
-    bool stream_chat = false;
-    bool help = false;
+using namespace cls;
+namespace fs = std::filesystem;
+
+constexpr const char* kRuntimeService = "Core:Runtime";
+
+std::string json_escape(std::string_view text) {
+    std::string out;
+    out.reserve(text.size() + 8);
+    for (const char c : text) {
+        switch (c) {
+        case '"': out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\n': out += "\\n"; break;
+        case '\r': out += "\\r"; break;
+        case '\t': out += "\\t"; break;
+        default:
+            if (static_cast<unsigned char>(c) < 0x20) {
+                char buffer[8];
+                std::snprintf(buffer, sizeof(buffer), "\\u%04x", static_cast<unsigned>(c));
+                out += buffer;
+            } else {
+                out += c;
+            }
+        }
+    }
+    return out;
+}
+
+std::string json_string(std::string_view value) {
+    return "\"" + json_escape(value) + "\"";
+}
+
+struct ParsedArgs {
+    std::vector<std::string> positional;
+    std::map<std::string, std::string> values;
+    std::set<std::string> flags;
+
+    bool has(const std::string& name) const { return flags.count(name) != 0 || values.count(name) != 0; }
+    bool flag(const std::string& name) const { return flags.count(name) != 0; }
+    std::string get(const std::string& name, const std::string& fallback = {}) const {
+        const auto it = values.find(name);
+        return it == values.end() ? fallback : it->second;
+    }
+    std::string require(const std::string& name) const {
+        const auto it = values.find(name);
+        if (it == values.end()) throw Error("missing required option " + name);
+        return it->second;
+    }
 };
 
-void print_usage() {
-    std::cout
-        << "cls (Continual Learning System) - deneysel MVP\n\n"
-        << "Kullanim:\n"
-        << "  cls scan    --dataset <path>\n"
-        << "  cls train   --dataset <path> --output <model.cls>   (native RNN + byte-bigram)\n"
-        << "              [--config n0lanv3.train.toml] [--epochs N --hidden N --vocab N --lr F --seed N]\n"
-        << "  cls update  --model <existing.cls> --dataset <path> [--output <model.cls>]\n"
-        << "  cls build   --dataset <path> --output <model.cls>   (ham veri konteyneri)\n"
-        << "  cls inspect --model <model.cls>\n"
-        << "  cls diff    --model <old.cls> --against <new.cls>\n"
-        << "  cls run     --model <model.cls> --prompt <text> [--history <text>] [--max-bytes N] [--backend auto|cpu|gpu]\n"
-        << "  cls chat    --model <model.cls> --backend <b> [--prompt <text> | --history <text>] [--think]\n"
-        << "              [--stream] emit model tokens immediately\n"
-        << "  cls reason  --premise <facts and rules> --query <claim> [--think]\n"
-        << "  cls service --message \"[service] translate-to-en: Merhaba\"\n"
-        << "  cls bench   --model <model.cls> [--backend auto|cpu|gpu]\n\n"
-        << "Notlar:\n"
-        << "  - train: dataset'ten byte-bigram ve CLS Native UTF-8 kelime-token RNN egitir.\n"
-        << "  - run: native recurrent modeli salt okunur acar; model Transformer/LLM degildir.\n"
-        << "  - update degismeyen bloklari tekrar kullanir; diff blok checksum/hash'lerini karsilastirir.\n";
-}
-
-Args parse_args(int argc, char** argv) {
-    Args a;
-    for (int i = 1; i + 1 < argc; ++i) {
-        if (std::string_view(argv[i]) == "--config") { a.config_path = argv[i + 1]; break; }
-    }
-    if (!a.config_path.empty()) {
-        cls::TrainingConfig config;
-        if (!cls::load_training_config(a.config_path, &config, &a.parse_error)) return a;
-        a.dataset = config.dataset.string();
-        a.output = config.output.string();
-        a.model = config.output.string();
-        a.model_name = config.training.model_name;
-        a.epochs = config.training.rnn_epochs;
-        a.hidden_size = config.training.rnn_hidden_size;
-        a.vocabulary_limit = config.training.rnn_vocabulary_limit;
-        a.truncation = config.training.rnn_truncation;
-        a.learning_rate = config.training.rnn_learning_rate;
-        a.seed = config.training.rnn_seed;
-        a.smoothing = config.training.smoothing;
-    }
-    for (int i = 1; i < argc; ++i) {
-        std::string tok = argv[i];
-        if (tok == "--config") { if (i + 1 < argc) ++i; continue; }
-        if (tok == "--help" || tok == "-h") { a.help = true; continue; }
-        if (tok == "--think") { a.think = true; continue; }
-        if (tok == "--stream") { a.stream_chat = true; continue; }
-        auto next = [&](std::string& dst) {
-            if (i + 1 < argc) dst = argv[++i];
-        };
-        auto next_u32 = [&](std::uint32_t& dst) {
-            std::string value; next(value);
-            try {
-                std::size_t used = 0;
-                const auto parsed = std::stoull(value, &used);
-                if (used != value.size() || parsed > UINT32_MAX) throw std::out_of_range("uint32");
-                dst = static_cast<std::uint32_t>(parsed);
-            } catch (...) { a.parse_error = "Invalid integer value for " + tok; }
-        };
-        auto next_float = [&](float& dst) {
-            std::string value; next(value);
-            try {
-                std::size_t used = 0;
-                const float parsed = std::stof(value, &used);
-                if (used != value.size() || !std::isfinite(parsed)) throw std::out_of_range("float");
-                dst = parsed;
-            } catch (...) { a.parse_error = "Invalid numeric value for " + tok; }
-        };
-        if (tok == "--dataset") { next(a.dataset); continue; }
-        if (tok == "--model") { next(a.model); continue; }
-        if (tok == "--output") { next(a.output); a.output_specified = true; continue; }
-        if (tok == "--against") { next(a.against); continue; }
-        if (tok == "--premise") { next(a.premises); continue; }
-        if (tok == "--query") { next(a.query); continue; }
-        if (tok == "--message") { next(a.message); continue; }
-        if (tok == "--epochs") { next_u32(a.epochs); continue; }
-        if (tok == "--hidden") { next_u32(a.hidden_size); continue; }
-        if (tok == "--vocab") { next_u32(a.vocabulary_limit); continue; }
-        if (tok == "--truncation") { next_u32(a.truncation); continue; }
-        if (tok == "--seed") { next_u32(a.seed); continue; }
-        if (tok == "--smoothing") { next_u32(a.smoothing); continue; }
-        if (tok == "--lr") { next_float(a.learning_rate); continue; }
-        if (tok == "--temperature") { next_float(a.temperature); continue; }
-        if (tok == "--top-k") { next_u32(a.top_k); continue; }
-        if (tok == "--backend") { next(a.backend); continue; }
-        if (tok == "--prompt") { next(a.prompt); continue; }
-        if (tok == "--history") { next(a.history); continue; }
-        if (tok == "--max-bytes") {
-            std::string v; next(v);
-            if (!v.empty()) a.max_bytes = static_cast<std::size_t>(std::stoull(v));
-            continue;
-        }
-        if (!tok.empty() && tok[0] == '-') {
-            std::cerr << "Bilinmeyen secenek: " << tok << "\n";
-            continue;
-        }
-        a.pos.push_back(tok);
-    }
-    return a;
-}
-
-int cmd_scan(const Args& args) {
-    const auto result = cls::scan_training_set(args.dataset);
-    std::cout << "Dataset: " << std::filesystem::absolute(result.root).string() << "\n";
-    std::cout << "Entries: " << result.entries.size() << "\n";
-    std::cout << "Total bytes: " << result.total_bytes << "\n";
-    std::cout << "\nKategoriler ve dosyalar (deterministik sira):\n";
-    std::string last_cat;
-    for (const auto& e : result.entries) {
-        if (e.category != last_cat) {
-            last_cat = e.category;
-            std::cout << "\n[" << last_cat << "]\n";
-        }
-        std::cout << "  - " << e.relative_path << "  (" << e.size_bytes << " B, fnv1a64=" << std::hex << e.content_hash << std::dec << ")\n";
-    }
-    if (!result.warnings.empty()) {
-        std::cout << "\nUyarilar:\n";
-        for (const auto& w : result.warnings) std::cout << "  - " << w << "\n";
-    }
-    return 0;
-}
-
-int cmd_build(const Args& args) {
-    const auto result = cls::scan_training_set(args.dataset);
-    if (result.entries.empty()) {
-        std::cerr << "Hata: Taranabilir .txt dosyasi bulunamadi. Dataset: " << args.dataset << "\n";
-        for (const auto& w : result.warnings) std::cerr << "  - " << w << "\n";
-        return 2;
-    }
-    std::string err;
-    const auto report = cls::build_model_from_scan(result, args.output, {}, &err);
-    if (!err.empty()) {
-        std::cerr << "Model olusturulamadi: " << err << "\n";
-        return 3;
-    }
-    std::cout << "Model olusturuldu: " << std::filesystem::absolute(report.output).string() << "\n";
-    std::cout << "Blok sayisi: " << report.block_count << "\n";
-    std::cout << "Dosya boyutu: " << report.total_bytes << " B\n";
-    std::cout << "Kategoriler: ";
-    for (size_t i = 0; i < report.categories.size(); ++i) {
-        if (i) std::cout << ", ";
-        std::cout << report.categories[i];
-    }
-    std::cout << "\n";
-    std::cout << "Not: Bu cikti, veri bloklarini paketleyen temel CLS2 konteyneridir; egitilmis agirlik degildir.\n";
-    return 0;
-}
-
-int cmd_train(const Args& args) {
-    if (args.epochs < 1 || args.epochs > 64 || args.hidden_size < 4 || args.hidden_size > 256 ||
-        args.vocabulary_limit < 2 || args.vocabulary_limit > 1024 || args.truncation < 1 || args.truncation > 32 ||
-        !std::isfinite(args.learning_rate) || args.learning_rate < 0.00001f || args.learning_rate > 0.05f ||
-        args.smoothing < 1 || args.smoothing > 1000) {
-        std::cerr << "Egitim ayarlari kararlilik sinirlarini asti; n0lanv3.train.toml dosyasindaki deger araliklarini kullanin.\n";
-        return 2;
-    }
-    const auto result = cls::scan_training_set(args.dataset);
-    if (result.entries.empty()) {
-        std::cerr << "Hata: Taranabilir .txt dosyasi bulunamadi. Dataset: " << args.dataset << "\n";
-        for (const auto& w : result.warnings) std::cerr << "  - " << w << "\n";
-        return 2;
-    }
-    std::string err;
-    cls::NGramTrainOptions options;
-    options.rnn_epochs = args.epochs;
-    options.rnn_hidden_size = args.hidden_size;
-    options.rnn_vocabulary_limit = args.vocabulary_limit;
-    options.rnn_truncation = args.truncation;
-    options.rnn_learning_rate = args.learning_rate;
-    options.rnn_seed = args.seed;
-    options.smoothing = args.smoothing;
-    options.model_name = args.model_name;
-    const auto report = cls::train_byte_bigram(result, args.output, options, &err);
-    if (!err.empty()) {
-        std::cerr << "Egitim basarisiz: " << err << "\n";
-        return 3;
-    }
-    std::cout << "Egitim tamamlandi: " << options.model_name << " (CLS Native RNN + byte-bigram)\n"
-              << "Dosya: " << std::filesystem::absolute(report.output).string() << "\n";
-    std::cout << "Dataset dosyalari: " << result.entries.size() << "\n";
-    std::cout << "Taranan byte: " << report.bytes_scanned << "\n";
-    std::cout << "Gozlenen token gecisi: " << report.tokens_observed << "\n";
-    std::cout << "RNN ayarlari: epochs=" << options.rnn_epochs << ", hidden=" << options.rnn_hidden_size
-              << ", vocab_limit=" << options.rnn_vocabulary_limit << ", truncation=" << options.rnn_truncation
-              << ", learning_rate=" << options.rnn_learning_rate << "\n"
-              << "Ortalama neural egitim loss: " << report.average_neural_loss << " (dusuk daha iyi; egitim metni olcumu)\n";
-    std::cout << "Kategori/ag blok sayisi: " << report.categories << "\n";
-    std::cout << "Toplam blok: " << report.block_count << "\n";
-    std::cout << "Model boyutu: " << report.file_size << " B\n";
-    std::cout << "Not: UTF-8 kod noktasi next-token RNN egitildi; bu kucuk model Transformer/LLM degildir.\n";
-    return 0;
-}
-
-int cmd_update(const Args& args) {
-    const auto scan = cls::scan_training_set(args.dataset);
-    if (scan.entries.empty()) { std::cerr << "Guncelleme icin .txt veri bulunamadi.\n"; return 2; }
-    const auto output = args.output_specified ? std::filesystem::path(args.output) : std::filesystem::path(args.model);
-    std::string err;
-    const auto report = cls::update_byte_bigram_model(args.model, scan, output, {}, &err);
-    if (!err.empty()) { std::cerr << "Guncelleme basarisiz: " << err << "\n"; return 3; }
-    std::cout << "Model atomik olarak guncellendi: " << std::filesystem::absolute(output).string() << "\n"
-              << "Tekrar kullanilan blok: " << report.reused_blocks << "\n"
-              << "Degistirilen/yeni blok: " << report.changed_blocks << "\n"
-              << "Kaldirilan blok: " << report.removed_blocks << "\n"
-              << "Yeni model boyutu: " << report.model.file_size << " B\n";
-    return 0;
-}
-
-int cmd_diff(const Args& args) {
-    if (args.against.empty()) { std::cerr << "diff icin --against <new.cls> gerekli.\n"; return 2; }
-    std::vector<std::string> lines;
-    std::string err;
-    if (!cls::compare_models(args.model, args.against, &lines, &err)) { std::cerr << "Diff basarisiz: " << err << "\n"; return 3; }
-    std::cout << "Blok diff: " << args.model << " -> " << args.against << "\n";
-    for (const auto& line : lines) std::cout << "  " << line << "\n";
-    return 0;
-}
-
-int cmd_inspect(const Args& args) {
-    cls::ModelInfo info;
-    std::string err;
-    if (!cls::read_model_info(args.model, &info, &err)) {
-        std::cerr << "Inspect basarisiz: " << err << "\n";
-        return 4;
-    }
-    std::cout << "Model: " << std::filesystem::absolute(args.model).string() << "\n";
-    if (!info.model_name.empty()) std::cout << "Model name: " << info.model_name << "\n";
-    std::cout << "Magic: " << std::string(info.header.magic.data(), info.header.magic.size()) << "\n";
-    std::cout << "Version: " << info.header.version << "\n";
-    std::cout << "File size: " << info.header.file_size << " B\n";
-    std::cout << "Block count: " << info.header.block_count << "\n";
-    std::cout << "Checksum: " << (info.checksum_ok ? "OK" : "HATALI") << " (" << std::hex << info.footer.checksum << std::dec << ")\n";
-    std::cout << "\nBloklar:\n";
-    for (const auto& b : info.blocks) {
-        std::string name(b.name.data());
-        std::cout << "  - id=" << b.id
-                  << " kind=" << cls::block_kind_name(b.kind)
-                  << " dtype=" << cls::dtype_name(b.dtype)
-                  << " name=" << name
-                  << " offset=" << b.offset
-                  << " size=" << b.size
-                  << " hash=" << std::hex << b.content_hash << std::dec
-                  << "\n";
-    }
-    return 0;
-}
-
-int cmd_run(const Args& args) {
-    const auto selection = cls::select_backend(args.backend);
-    std::cout << "Run (CLS Native recurrent model; byte-bigram fallback)\n";
-
-    cls::ModelInfo info;
-    std::string err;
-    if (!cls::read_model_info(args.model, &info, &err)) {
-        std::cerr << "Model acilamadi/dogrulanamadi: " << err << "\n";
-        if (std::filesystem::path(args.model).filename() == "n0lan.cls") {
-            const auto suggested = std::filesystem::path(args.model).parent_path() / "n0lanv3.cls";
-            if (std::filesystem::exists(suggested)) std::cerr << "Model adi onerisi: " << suggested.string() << "\n";
-        }
-        return 5;
-    }
-
-    // Determine if this is a trained weights model.
-    bool has_weights = false;
-    bool has_neural = false;
-    for (const auto& b : info.blocks) {
-        if (b.kind == cls::BlockKind::Weights) has_weights = true;
-        if (b.kind == cls::BlockKind::Neural) has_neural = true;
-    }
-    if (!has_weights) {
-        std::cout << "Bu modelde Weights blogu yok (muhtemelen 'build' ile olusturulmus konteyner).\n";
-        std::cout << "Once: cls train --dataset <path> --output <model.cls>\n";
-        return 6;
-    }
-    std::cout << "Secilen backend: " << (has_neural ? "cpu-baseline (native RNN inference)" : cls::backend_name(selection.selected))
-              << " (" << (has_neural ? "RNN yolu su an CPU'da calisir." : selection.reason) << ")\n";
-    std::cout << "Model: " << args.model << "\n";
-    std::cout << "Mod: salt okunur inference (model dosyasina yazma yok)\n";
-
-    std::string context = args.history.empty() ? args.prompt : args.history;
-    std::string arithmetic;
-    if (cls::solve_arithmetic(context, &arithmetic, args.think)) {
-        std::cout << "Secilen blok: Arithmetic evaluator\n\n--- PROMPT ---\n" << context
-                  << "\n--- OUTPUT ---\n" << arithmetic << "\n";
-        return 0;
-    }
-    const std::string generation_prompt = args.think
-        ? "User: " + context + "\nAssistant: [analysis]" : context;
-    cls::GenerateOptions gen;
-    gen.max_bytes = args.max_bytes;
-    gen.greedy = false; // seeded sampling avoids the byte model's newline greedy attractor
-    gen.seed = 42;
-    gen.temperature = args.temperature;
-    gen.top_k = args.top_k;
-    gen.thinking = args.think;
-    gen.backend = args.backend;
-    std::string selected;
-    std::string streamed;
-    gen.on_token = [&](std::string_view token) {
-        std::cout.write(token.data(), static_cast<std::streamsize>(token.size()));
-        std::cout.flush();
-        streamed.append(token.data(), token.size());
-        return true;
+bool is_value_flag(const std::string& name) {
+    static const std::set<std::string> kValues = {
+        "--log-level", "--prompt", "--max-tokens", "--temp", "--top-k", "--top-p", "--min-p",
+        "--repetition-penalty", "--seed", "--ctx", "--backend", "--threads", "--output", "--arch",
+        "--vocab", "--context", "--embd", "--heads", "--layers", "--ffn", "--epochs", "--batch",
+        "--lr", "--weight-decay", "--grad-clip", "--eval-split", "--min-frequency",
+        "--checkpoint-dir", "--checkpoint-every", "--resume", "--stride", "--name", "--text", "--ids",
+        "--prefill", "--decode",
     };
-    std::cout << "\n--- PROMPT ---\n" << context << "\n--- OUTPUT ---\n" << std::flush;
-    std::string out = cls::generate_byte_bigram(args.model, generation_prompt, gen, &err, &selected, false);
-    if (!err.empty()) {
-        std::cerr << "Uretim hatasi: " << err << "\n";
-        return 7;
-    }
-    if (streamed.empty()) std::cout << out;
-    std::cout << "\n";
-    std::cout << "Secilen blok: " << (selected.empty() ? "(bilinmiyor)" : selected) << "\n";
-    return 0;
+    return kValues.count(name) != 0;
 }
 
-int cmd_chat(const Args& args) {
-    const auto selection = cls::select_backend(args.backend);
-    (void)selection;
-    cls::ModelInfo info;
-    std::string err;
-    if (!cls::read_model_info(args.model, &info, &err)) {
-        std::cerr << "Model acilamadi/dogrulanamadi: " << err << "\n";
-        return 5;
-    }
-    bool has_weights = false;
-    for (const auto& b : info.blocks) if (b.kind == cls::BlockKind::Weights) { has_weights = true; break; }
-    if (!has_weights) {
-        std::cerr << "Bu modelde Weights blogu yok (chat icin egitilmis model gerekir).\n";
-        return 6;
-    }
-    std::string context = args.history.empty() ? args.prompt : args.history;
-    if (args.stream_chat) {
-        std::string arithmetic;
-        if (cls::solve_arithmetic(context, &arithmetic, args.think)) {
-            std::cout << arithmetic << "\n";
-            return 0;
+bool is_bool_flag(const std::string& name) {
+    static const std::set<std::string> kFlags = {
+        "--debug", "--trace", "--quiet", "--json-logs", "--help", "--version", "--json",
+        "--stream", "--no-stream", "--ids-only", "--print-config", "--full", "--raw", "--gpu-test", "-h",
+    };
+    return kFlags.count(name) != 0;
+}
+
+ParsedArgs parse_args(const std::vector<std::string>& args) {
+    ParsedArgs parsed;
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        std::string value = args[i];
+        if (!starts_with(value, "-")) {
+            parsed.positional.push_back(value);
+            continue;
         }
-        std::string model_prompt = "User: " + context + "\nAssistant:";
-        if (args.think) model_prompt += " [analysis]";
-        cls::GenerateOptions options;
-        options.max_bytes = args.max_bytes;
-        options.seed = 42;
-        options.temperature = args.temperature;
-        options.top_k = args.top_k;
-        options.greedy = false;
-        options.backend = args.backend;
-        options.on_token = [](std::string_view token) {
-            std::cout.write(token.data(), static_cast<std::streamsize>(token.size()));
-            std::cout.flush();
-            return true;
-        };
-        std::string stream_error;
-        (void)cls::generate_byte_bigram(args.model, model_prompt, options, &stream_error, nullptr, false);
-        if (!stream_error.empty()) { std::cerr << "Streaming generation failed: " << stream_error << "\n"; return 7; }
-        std::cout << "\n";
-        return 0;
+        std::string name = value;
+        std::string inline_value;
+        const std::size_t equals = value.find('=');
+        if (equals != std::string::npos) {
+            name = value.substr(0, equals);
+            inline_value = value.substr(equals + 1);
+        }
+        if (name == "-h") name = "--help";
+        if (is_bool_flag(name)) {
+            parsed.flags.insert(name);
+            continue;
+        }
+        if (!is_value_flag(name)) throw Error("unknown option: " + name);
+        if (!inline_value.empty()) {
+            parsed.values[name] = inline_value;
+            continue;
+        }
+        if (i + 1 >= args.size()) throw Error("option " + name + " requires a value");
+        parsed.values[name] = args[++i];
     }
-    std::string out = cls::respond_chat(args.model, context, args.think, &err);
-    if (!err.empty()) { std::cerr << "Sohbet hatasi: " << err << "\n"; return 7; }
-    std::cout << "Yanit: " << out << "\n";
-    return 0;
+    return parsed;
 }
 
-int cmd_reason(const Args& args) {
-    if (args.premises.empty() || args.query.empty()) {
-        std::cerr << "reason komutu --premise ve --query ister.\n";
-        return 2;
+std::uint32_t u32_arg(const ParsedArgs& args, const std::string& name, std::uint32_t fallback) {
+    const auto it = args.values.find(name);
+    if (it == args.values.end()) return fallback;
+    const auto value = parse_u64(it->second, name);
+    if (value > std::numeric_limits<std::uint32_t>::max()) throw Error("value is too large for " + name);
+    return static_cast<std::uint32_t>(value);
+}
+
+int int_arg(const ParsedArgs& args, const std::string& name, int fallback) {
+    const auto it = args.values.find(name);
+    if (it == args.values.end()) return fallback;
+    const auto value = parse_i64(it->second, name);
+    if (value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max()) {
+        throw Error("value is out of range for " + name);
     }
-    const auto result = cls::reason_from_premises(args.premises, args.query, args.think);
-    std::cout << (result.empty() ? "Bu sonucu verilen onculle cikarim yapamiyorum.\n" : result + "\n");
-    return result.empty() ? 1 : 0;
+    return static_cast<int>(value);
 }
 
-int cmd_service(const Args& args) {
-    std::string error;
-    const auto reply = cls::process_service_message(args.message, &error);
-    if (!error.empty()) { std::cerr << "Service error: " << error << "\n"; return 2; }
-    std::cout << reply << "\n";
-    return 0;
+float float_arg(const ParsedArgs& args, const std::string& name, float fallback) {
+    const auto it = args.values.find(name);
+    if (it == args.values.end()) return fallback;
+    return static_cast<float>(parse_double(it->second, name));
 }
 
-int cmd_bench(const Args& args) {
-    const auto selection = cls::select_backend(args.backend);
-    cls::CpuFeatures f = cls::detect_cpu_features();
-    std::cout << "CLS Bench (temel ortam raporu)\n";
-    std::cout << "Model: " << args.model << "\n";
-    std::cout << "Secilen backend: " << cls::backend_name(selection.selected) << " (" << selection.reason << ")\n";
-    std::cout << "CPU ozellikleri: sse2=" << f.sse2 << " avx=" << f.avx << " avx2=" << f.avx2
-              << " avx512f=" << f.avx512f << " avx512bw=" << f.avx512bw << " avx512dq=" << f.avx512dq << "\n";
-    cls::ModelInfo info;
-    std::string err;
-    if (!cls::read_model_info(args.model, &info, &err)) { std::cerr << "Benchmark modeli acilamadi: " << err << "\n"; return 4; }
-    bool has_weights = false;
-    for (const auto& b : info.blocks) if (b.kind == cls::BlockKind::Weights) { has_weights = true; break; }
-    if (!has_weights) { std::cerr << "Benchmark icin egitilmis Weights bloklari gerekli.\n"; return 5; }
-    bool has_neural = false;
-    for (const auto& block : info.blocks) if (block.kind == cls::BlockKind::Neural) has_neural = true;
-    cls::DispatchEstimate estimate;
-    estimate.ops = 1000000ull;
-    estimate.bytes = info.header.file_size;
-    const auto device = has_neural ? cls::ComputeBackendKind::CpuBaseline : cls::decide_device(estimate, selection);
-    std::cout << "Olcum backend'i: " << cls::backend_name(device)
-              << (has_neural ? " (native RNN yolu CPU-only)" : "") << "\n";
-    cls::GenerateOptions gen; gen.max_bytes = 256; gen.greedy = true; gen.seed = 42;
-    gen.backend = args.backend;
-    std::string benchmark_prompt = "The";
-    for (const auto& block : info.blocks) {
-        if (block.kind == cls::BlockKind::Weights && std::string(block.name.data()) != "Core") {
-            benchmark_prompt = block.name.data();
+std::uint64_t u64_arg(const ParsedArgs& args, const std::string& name, std::uint64_t fallback) {
+    const auto it = args.values.find(name);
+    if (it == args.values.end()) return fallback;
+    return parse_u64(it->second, name);
+}
+
+void apply_global_options(const ParsedArgs& args) {
+    LogLevel level = Log::get().min_level();
+    const bool json = Log::get().json();
+    if (args.flag("--quiet")) level = LogLevel::Error;
+    if (args.flag("--debug")) level = LogLevel::Debug;
+    if (args.flag("--trace")) level = LogLevel::Trace;
+    if (args.values.count("--log-level")) {
+        if (!parse_log_level(to_lower(args.get("--log-level")), level)) {
+            throw Error("invalid log level (expected error, warn, info, debug or trace)");
+        }
+    }
+    Runtime::get().configure_logging(level, json || args.flag("--json-logs"));
+}
+
+struct LoadedModel {
+    ModelFile file;
+    BpeTokenizer tokenizer;
+    Transformer model;
+};
+
+LoadedModel load_model(const fs::path& path, VerifyMode verify) {
+    log_info("Core:Loader", "loading {}", path_to_utf8(path));
+    LoadedModel loaded;
+    loaded.file = ModelFile::open(path, verify);
+    const auto& metadata = loaded.file.metadata();
+    const auto arch = metadata.find("arch");
+    if (arch == metadata.end() || arch->second != "transformer") {
+        throw Error("model is not a transformer model (arch=" +
+                    (arch == metadata.end() ? std::string("<missing>") : arch->second) + ")");
+    }
+    log_info("Core:Loader", "format=CLS3 version={} size={} tensors={} experts={}", loaded.file.model_version(),
+             format_bytes(loaded.file.file_size()), loaded.file.tensors().size(), loaded.file.experts().size());
+    if (loaded.file.tokenizer_section().empty()) throw Error("model does not contain a tokenizer section");
+    loaded.tokenizer = BpeTokenizer::deserialize(loaded.file.tokenizer_section().data(),
+                                                 loaded.file.tokenizer_section().size());
+    loaded.model = Transformer::load(loaded.file);
+    const auto& config = loaded.model.config();
+    log_info("Core:Model", "arch=transformer vocab={} context={} embd={} heads={} layers={} ffn={} params={}",
+             config.vocab, config.context, config.embd, config.heads, config.layers, config.ffn,
+             config.parameter_count());
+    return loaded;
+}
+
+void save_model(const fs::path& path, const Transformer& model, const BpeTokenizer& tokenizer,
+                std::map<std::string, std::string> metadata) {
+    fs::path parent = path.parent_path();
+    if (!parent.empty()) fs::create_directories(parent);
+    metadata["tokenizer"] = "bpe";
+    metadata["tokenizer.vocab"] = std::to_string(tokenizer.vocab_size());
+    metadata["tokenizer.merges"] = std::to_string(tokenizer.merges());
+    metadata["cls.version"] = kVersion;
+    ModelWriter writer;
+    writer.set_metadata(std::move(metadata));
+    writer.set_tokenizer(tokenizer.serialize());
+    model.write(writer);
+    writer.save(path);
+}
+
+std::vector<fs::path> collect_dataset_files(const fs::path& path) {
+    static const std::set<std::string> kExtensions = {".txt", ".md", ".markdown", ".jsonl", ".json", ".csv"};
+    std::vector<fs::path> files;
+    std::error_code ec;
+    if (fs::is_regular_file(path, ec)) {
+        files.push_back(path);
+    } else if (fs::is_directory(path, ec)) {
+        for (fs::recursive_directory_iterator it(path, fs::directory_options::skip_permission_denied, ec), end;
+             it != end; it.increment(ec)) {
+            if (ec) break;
+            if (!it->is_regular_file(ec)) continue;
+            const std::string extension = to_lower(path_to_utf8(it->path().extension()));
+            if (kExtensions.count(extension)) files.push_back(it->path());
+        }
+    } else {
+        throw Error("dataset path does not exist: " + path_to_utf8(path));
+    }
+    std::sort(files.begin(), files.end(), [](const fs::path& a, const fs::path& b) {
+        return path_to_utf8(a) < path_to_utf8(b);
+    });
+    return files;
+}
+
+struct DatasetText {
+    std::vector<fs::path> files;
+    std::uint64_t bytes = 0;
+    std::string text;
+};
+
+DatasetText read_dataset(const fs::path& path) {
+    DatasetText dataset;
+    dataset.files = collect_dataset_files(path);
+    if (dataset.files.empty()) {
+        throw Error("no training files found under " + path_to_utf8(path) +
+                    " (supported: .txt .md .markdown .jsonl .json .csv)");
+    }
+    for (const auto& file : dataset.files) {
+        const std::string text = read_text_file(file);
+        dataset.bytes += text.size();
+        dataset.text += text;
+        if (!text.empty() && text.back() != '\n') dataset.text += '\n';
+    }
+    log_info("Train:Data", "files={} bytes={}", dataset.files.size(), format_bytes(dataset.bytes));
+    return dataset;
+}
+
+std::vector<std::vector<int>> build_windows(const std::vector<int>& ids, std::size_t context,
+                                            std::size_t stride) {
+    std::vector<std::vector<int>> windows;
+    if (ids.size() < 2) return windows;
+    if (context < 2) context = 2;
+    if (stride == 0) stride = context;
+    for (std::size_t start = 0; start + 2 <= ids.size(); start += stride) {
+        const std::size_t end = std::min(ids.size(), start + context);
+        if (end - start >= 2) {
+            windows.emplace_back(ids.begin() + static_cast<std::ptrdiff_t>(start),
+                                 ids.begin() + static_cast<std::ptrdiff_t>(end));
+        }
+        if (end == ids.size()) break;
+    }
+    return windows;
+}
+
+float learning_rate_at(int step, int total_steps, int warmup_steps, float base) {
+    if (step <= 0) return 0.0f;
+    if (warmup_steps > 0 && step <= warmup_steps) {
+        return base * static_cast<float>(step) / static_cast<float>(warmup_steps);
+    }
+    const int decay_steps = std::max(1, total_steps - warmup_steps);
+    const float progress = std::min(1.0f, static_cast<float>(step - warmup_steps) / static_cast<float>(decay_steps));
+    const float cosine = 0.5f * (1.0f + std::cos(3.14159265358979323846f * progress));
+    return base * (0.1f + 0.9f * cosine);
+}
+
+struct GenerateStats {
+    int tokens = 0;
+    double seconds = 0.0;
+    double tokens_per_second = 0.0;
+    bool stopped_on_eos = false;
+};
+
+GenerateStats generate(LoadedModel& loaded, std::vector<int>& history, int max_tokens,
+                       int context_limit, const SamplerConfig& sampler_config, bool stream) {
+    GenerateStats stats;
+    Sampler sampler(sampler_config);
+    const int context = std::max(2, std::min(context_limit,
+                                             static_cast<int>(loaded.model.config().context)));
+    const int eos = static_cast<int>(BpeTokenizer::kEosId);
+    const auto begin = std::chrono::steady_clock::now();
+    for (int i = 0; i < max_tokens; ++i) {
+        if (history.empty()) history.push_back(static_cast<int>(BpeTokenizer::kBosId));
+        if (static_cast<int>(history.size()) > context) {
+            history.erase(history.begin(), history.begin() + (static_cast<int>(history.size()) - context));
+        }
+        std::vector<float> logits = loaded.model.logits(history);
+        const int token = sampler.pick(logits, history);
+        if (token == eos) {
+            stats.stopped_on_eos = true;
             break;
         }
+        history.push_back(token);
+        const std::string piece = loaded.tokenizer.token_text(static_cast<std::uint32_t>(token));
+        if (!loaded.tokenizer.is_special(static_cast<std::uint32_t>(token))) {
+            std::fwrite(piece.data(), 1, piece.size(), stdout);
+            if (stream) std::fflush(stdout);
+        }
+        ++stats.tokens;
     }
-    std::vector<double> samples;
-    std::uint64_t generated = 0;
-    for (int i = 0; i < 5; ++i) cls::generate_byte_bigram(args.model, benchmark_prompt, gen, &err, nullptr, false);
-    for (int i = 0; i < 40; ++i) {
-        const auto start = std::chrono::steady_clock::now();
-        const auto output = cls::generate_byte_bigram(args.model, benchmark_prompt, gen, &err, nullptr, false);
-        const auto end = std::chrono::steady_clock::now();
-        if (!err.empty()) { std::cerr << "Benchmark inference hatasi: " << err << "\n"; return 6; }
-        generated += output.size();
-        samples.push_back(std::chrono::duration<double, std::micro>(end - start).count());
+    const auto end = std::chrono::steady_clock::now();
+    stats.seconds = std::chrono::duration<double>(end - begin).count();
+    if (stats.seconds > 0.0) stats.tokens_per_second = stats.tokens / stats.seconds;
+    if (stream) std::fflush(stdout);
+    return stats;
+}
+
+void print_help() {
+    std::printf(R"(CLS %s - model runtime, trainer and SDK
+
+Usage:
+  cls <command> [options]
+
+Commands:
+  run        Load a model and generate text (interactive when --prompt is omitted)
+  train      Train a tokenizer and transformer from a text dataset
+  inspect    Print model header, metadata, tensors and experts
+  tokenize   Encode text with the model tokenizer
+  detokenize Decode token ids with the model tokenizer
+  bench      Measure prefill/decode throughput (CPU) or matmul throughput (GPU)
+  doctor     Report CPU, GPU and backend capabilities (--gpu-test runs a reference matmul)
+  diff       Compare two model files
+
+Global options:
+  --log-level <error|warn|info|debug|trace>
+  --debug | --trace | --quiet
+  --json-logs
+  --help, --version
+
+Examples:
+  cls run model.cls --prompt "Once upon a time" --max-tokens 128
+  cls train .\data --output model.cls --vocab 4096 --context 256 --embd 256 --layers 4
+  cls inspect model.cls --json
+  cls bench model.cls --prefill 128 --decode 64
+  cls bench model.cls --backend gpu --json
+  cls doctor --gpu-test
+)", kVersion);
+}
+
+void print_version() {
+    std::printf("cls %s (CLS3, ABI %u)\n", kVersion, kAbiVersion);
+}
+
+std::string shape_string(const std::vector<std::uint64_t>& shape) {
+    std::string out = "[";
+    for (std::size_t i = 0; i < shape.size(); ++i) {
+        if (i) out += ", ";
+        out += std::to_string(shape[i]);
     }
-    const double total_us = std::accumulate(samples.begin(), samples.end(), 0.0);
-    std::sort(samples.begin(), samples.end());
-    const double average_us = total_us / samples.size();
-    const double p95_us = samples[static_cast<std::size_t>(0.95 * (samples.size() - 1))];
-    const double bytes_per_second = total_us > 0 ? generated * 1.0e6 / total_us : 0;
-    std::cout << "Inference latency: avg=" << average_us << " us, p95=" << p95_us << " us\n"
-              << "Generated bytes/s: " << bytes_per_second << " (UTF-8 output bytes; not word tokens/s)\n";
-#ifdef _WIN32
-    PROCESS_MEMORY_COUNTERS_EX pmc{}; pmc.cb = sizeof(pmc);
-    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof(pmc)))
-        std::cout << "Peak working set: " << (pmc.PeakWorkingSetSize / 1024) << " KiB\n";
-#elif defined(__unix__) || defined(__APPLE__)
-    rusage usage{};
-    if (getrusage(RUSAGE_SELF, &usage) == 0) std::cout << "Peak RSS: " << usage.ru_maxrss << " KiB (platform units may vary)\n";
-#endif
-    constexpr std::size_t merge_count = 1u << 18;
-    std::vector<std::uint32_t> left(merge_count), right(merge_count), destination(merge_count);
-    for (std::size_t i = 0; i < merge_count; ++i) { left[i] = static_cast<std::uint32_t>(i % 997); right[i] = static_cast<std::uint32_t>(i % 127); }
-    const std::string cpu_request = args.backend == "gpu" ? "auto" : args.backend;
-    cls::BackendSelection cpu_selection = cls::select_backend(cpu_request);
-    cls::DispatchEstimate merge_estimate; merge_estimate.ops = merge_count; merge_estimate.bytes = merge_count * 12;
-    const auto cpu_kernel = cls::decide_device(merge_estimate, cpu_selection);
-    auto merge_cpu = [&](std::uint32_t* out) {
-        if (cpu_kernel == cls::ComputeBackendKind::CpuAvx512) {
-#if defined(CLS_HAS_AVX512_KERNELS)
-            cls::merge_u32_saturating_avx512(out, right.data(), merge_count); return;
-#endif
-        }
-        if (cpu_kernel == cls::ComputeBackendKind::CpuAvx2) {
-#if defined(CLS_HAS_AVX2_KERNELS)
-            cls::merge_u32_saturating_avx2(out, right.data(), merge_count); return;
-#endif
-        }
-        cls::merge_u32_saturating_scalar(out, right.data(), merge_count);
-    };
-    std::vector<double> cpu_merge_samples;
-    for (int i = 0; i < 5; ++i) { destination = left; merge_cpu(destination.data()); }
-    for (int i = 0; i < 40; ++i) {
-        destination = left;
-        const auto start = std::chrono::steady_clock::now(); merge_cpu(destination.data());
-        const auto end = std::chrono::steady_clock::now();
-        cpu_merge_samples.push_back(std::chrono::duration<double, std::micro>(end - start).count());
+    out += "]";
+    return out;
+}
+
+static int run_gpu_diagnostic(const Capabilities& caps);
+
+int command_doctor(const ParsedArgs& args) {
+    const Capabilities& caps = Runtime::get().capabilities();
+    const bool json = args.flag("--json");
+    if (json) {
+        std::printf("{\"version\":%s,\"platform\":%s,\"compiler\":%s,", json_string(kVersion).c_str(),
+                    json_string(caps.platform).c_str(), json_string(caps.compiler).c_str());
+        std::printf("\"cpu\":{\"brand\":%s,\"logical_cores\":%d,\"sse2\":%s,\"avx\":%s,\"avx2\":%s,\"fma\":%s,\"avx512f\":%s},",
+                    json_string(caps.cpu.brand).c_str(), caps.cpu.logical_cores,
+                    caps.cpu.sse2 ? "true" : "false", caps.cpu.avx ? "true" : "false",
+                    caps.cpu.avx2 ? "true" : "false", caps.cpu.fma ? "true" : "false",
+                    caps.cpu.avx512f ? "true" : "false");
+        std::printf("\"gpu\":{\"available\":%s,\"name\":%s,\"backend\":%s,\"vram_bytes\":%llu}}\n",
+                    caps.gpu.available ? "true" : "false", json_string(caps.gpu.name).c_str(),
+                    json_string(caps.gpu.backend).c_str(),
+                    static_cast<unsigned long long>(caps.gpu.vram_bytes));
+        return 0;
     }
-    const double cpu_merge_avg = std::accumulate(cpu_merge_samples.begin(), cpu_merge_samples.end(), 0.0) / cpu_merge_samples.size();
-    std::sort(cpu_merge_samples.begin(), cpu_merge_samples.end());
-    const double cpu_merge_p50 = cpu_merge_samples[cpu_merge_samples.size() / 2];
-    std::cout << "Core+expert merge CPU (" << cls::backend_name(cpu_kernel) << "): avg=" << cpu_merge_avg
-              << " us, p50=" << cpu_merge_p50 << " us (5 warmups, 40 samples)\n";
-#ifdef _WIN32
-    cls::D3D12DeviceInfo gpu_info; std::string gpu_error;
-    if (cls::d3d12_get_device_info(&gpu_info, &gpu_error)) {
-        std::vector<double> gpu_samples;
-        bool gpu_ok = true;
-        for (int i = 0; i < 2; ++i) {
-            destination = left;
-            if (!cls::d3d12_merge_u32(destination.data(), right.data(), merge_count, &gpu_error)) { gpu_ok = false; break; }
-        }
-        for (int i = 0; gpu_ok && i < 10; ++i) {
-            destination = left;
-            const auto start = std::chrono::steady_clock::now();
-            if (!cls::d3d12_merge_u32(destination.data(), right.data(), merge_count, &gpu_error)) { gpu_ok = false; break; }
-            const auto end = std::chrono::steady_clock::now();
-            gpu_samples.push_back(std::chrono::duration<double, std::micro>(end - start).count());
-        }
-        if (gpu_ok) {
-            const double gpu_avg = std::accumulate(gpu_samples.begin(), gpu_samples.end(), 0.0) / gpu_samples.size();
-            std::sort(gpu_samples.begin(), gpu_samples.end());
-            const double gpu_p50 = gpu_samples[gpu_samples.size() / 2];
-            std::cout << "Core+expert merge D3D12 (" << gpu_info.adapter << "): avg=" << gpu_avg
-                      << " us, p50=" << gpu_p50 << " us (2 warmups, 10 samples)"
-                      << "; CPU/GPU p50 ratio=" << (gpu_p50 > 0 ? cpu_merge_p50 / gpu_p50 : 0) << "\n"
-                      << "VRAM budget/used/available: " << gpu_info.local_budget / (1024 * 1024) << "/"
-                      << gpu_info.local_usage / (1024 * 1024) << "/" << gpu_info.available_bytes / (1024 * 1024) << " MiB\n";
-        } else std::cout << "D3D12 merge olculemedi, CPU kullanin: " << gpu_error << "\n";
-    } else std::cout << "D3D12 karsilastirmasi yok: " << gpu_error << "\n";
-#endif
+    std::printf("CLS %s\n", kVersion);
+    std::printf("Platform : %s (%s)\n", caps.platform.c_str(), caps.compiler.c_str());
+    std::printf("CPU      : %s\n", caps.cpu.brand.c_str());
+    std::printf("Threads  : %d\n", caps.cpu.logical_cores);
+    std::printf("Features : sse2=%d avx=%d avx2=%d fma=%d avx512f=%d\n", caps.cpu.sse2, caps.cpu.avx,
+                caps.cpu.avx2, caps.cpu.fma, caps.cpu.avx512f);
+    if (caps.gpu.available) {
+        std::printf("GPU      : %s (%s, %s)\n", caps.gpu.name.c_str(), caps.gpu.backend.c_str(),
+                    format_bytes(caps.gpu.vram_bytes).c_str());
+    } else {
+        std::printf("GPU      : not available\n");
+    }
+    std::printf("Backends : cpu%s\n", caps.gpu.available ? ", gpu" : "");
+    if (args.flag("--gpu-test")) return run_gpu_diagnostic(caps);
     return 0;
+}
+
+static int run_gpu_diagnostic(const Capabilities& caps) {
+    if (!caps.gpu.available) {
+        std::printf("GPU test : skipped (no D3D12 adapter)\n");
+        return 0;
+    }
+    GpuBackend gpu;
+    std::string error;
+    if (!gpu.initialize(error)) {
+        std::printf("GPU test : FAILED (%s)\n", error.c_str());
+        return 1;
+    }
+    if (!gpu.self_test(error)) {
+        std::printf("GPU test : FAILED (%s)\n", error.c_str());
+        return 1;
+    }
+    std::printf("GPU test : ok (%s, matmul reference matched)\n", gpu.adapter_name().c_str());
+    return 0;
+}
+
+int command_inspect(const ParsedArgs& args) {
+    if (args.positional.size() < 2) throw Error("usage: cls inspect <model.cls> [--json]");
+    const fs::path path = path_from_utf8(args.positional[1]);
+    ModelFile file = ModelFile::open(path, args.flag("--full") ? VerifyMode::Full : VerifyMode::Header);
+    if (args.flag("--full")) file.verify_full();
+    const bool json = args.flag("--json");
+    if (json) {
+        std::printf("{\"path\":%s,\"version\":%u,\"file_size\":%llu,\"tensor_count\":%zu,\"expert_count\":%zu,",
+                    json_string(path_to_utf8(path)).c_str(), file.model_version(),
+                    static_cast<unsigned long long>(file.file_size()), file.tensors().size(),
+                    file.experts().size());
+        std::printf("\"metadata\":{");
+        bool first = true;
+        for (const auto& [key, value] : file.metadata()) {
+            if (!first) std::printf(",");
+            first = false;
+            std::printf("%s:%s", json_string(key).c_str(), json_string(value).c_str());
+        }
+        std::printf("},\"tensors\":[");
+        for (std::size_t i = 0; i < file.tensors().size(); ++i) {
+            const auto& tensor = file.tensors()[i];
+            if (i) std::printf(",");
+            std::printf("{\"name\":%s,\"dtype\":%s,\"shape\":[", json_string(tensor.name).c_str(),
+                        json_string(dtype_name(tensor.dtype)).c_str());
+            for (std::size_t d = 0; d < tensor.shape.size(); ++d) {
+                if (d) std::printf(",");
+                std::printf("%llu", static_cast<unsigned long long>(tensor.shape[d]));
+            }
+            std::printf("],\"bytes\":%llu,\"hash\":\"%s\"}",
+                        static_cast<unsigned long long>(tensor.size), hex_u64(tensor.hash).c_str());
+        }
+        std::printf("],\"experts\":[");
+        for (std::size_t i = 0; i < file.experts().size(); ++i) {
+            const auto& expert = file.experts()[i];
+            if (i) std::printf(",");
+            std::printf("{\"name\":%s,\"type\":%u,\"rank\":%u,\"params\":%llu}",
+                        json_string(expert.name).c_str(), expert.type, expert.rank,
+                        static_cast<unsigned long long>(expert.param_count));
+        }
+        std::printf("]}\n");
+        return 0;
+    }
+
+    std::printf("Model      : %s\n", path_to_utf8(path).c_str());
+    std::printf("Format     : CLS3 v%u\n", file.model_version());
+    std::printf("File size  : %s (%llu bytes)\n", format_bytes(file.file_size()).c_str(),
+                static_cast<unsigned long long>(file.file_size()));
+    std::printf("Tensors    : %zu\n", file.tensors().size());
+    std::printf("Experts    : %zu\n", file.experts().size());
+    std::printf("Metadata\n");
+    for (const auto& [key, value] : file.metadata()) {
+        std::printf("  %-24s %s\n", key.c_str(), value.c_str());
+    }
+    std::printf("Tensor table\n");
+    for (const auto& tensor : file.tensors()) {
+        std::printf("  %-28s %-5s %-18s %10s  %s\n", tensor.name.c_str(), dtype_name(tensor.dtype),
+                    shape_string(tensor.shape).c_str(), format_bytes(tensor.size).c_str(),
+                    hex_u64(tensor.hash).c_str());
+    }
+    if (!file.experts().empty()) {
+        std::printf("Expert table\n");
+        for (const auto& expert : file.experts()) {
+            std::printf("  %-24s type=%u rank=%u params=%llu weight=%.3f\n", expert.name.c_str(),
+                        expert.type, expert.rank, static_cast<unsigned long long>(expert.param_count),
+                        expert.weight);
+        }
+    }
+    return 0;
+}
+
+int command_tokenize(const ParsedArgs& args) {
+    if (args.positional.size() < 2) throw Error("usage: cls tokenize <model.cls> --text <text>");
+    const fs::path path = path_from_utf8(args.positional[1]);
+    ModelFile file = ModelFile::open(path, VerifyMode::Header);
+    if (file.tokenizer_section().empty()) throw Error("model does not contain a tokenizer");
+    BpeTokenizer tokenizer = BpeTokenizer::deserialize(file.tokenizer_section().data(),
+                                                       file.tokenizer_section().size());
+    const std::string text = args.get("--text");
+    if (text.empty() && !args.values.count("--text")) throw Error("missing --text");
+    const auto ids = tokenizer.encode(text);
+    if (args.flag("--ids-only")) {
+        for (std::size_t i = 0; i < ids.size(); ++i) {
+            if (i) std::printf(" ");
+            std::printf("%u", ids[i]);
+        }
+        std::printf("\n");
+        return 0;
+    }
+    if (args.flag("--json")) {
+        std::printf("[");
+        for (std::size_t i = 0; i < ids.size(); ++i) {
+            if (i) std::printf(",");
+            std::printf("{\"id\":%u,\"text\":%s}", ids[i], json_string(tokenizer.token_display(ids[i])).c_str());
+        }
+        std::printf("]\n");
+        return 0;
+    }
+    std::printf("tokens=%zu bytes=%zu\n", ids.size(), text.size());
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        std::printf("%6u  %s\n", ids[i], tokenizer.token_display(ids[i]).c_str());
+    }
+    return 0;
+}
+
+int command_detokenize(const ParsedArgs& args) {
+    if (args.positional.size() < 2) throw Error("usage: cls detokenize <model.cls> --ids 1,2,3");
+    const fs::path path = path_from_utf8(args.positional[1]);
+    ModelFile file = ModelFile::open(path, VerifyMode::Header);
+    if (file.tokenizer_section().empty()) throw Error("model does not contain a tokenizer");
+    BpeTokenizer tokenizer = BpeTokenizer::deserialize(file.tokenizer_section().data(),
+                                                       file.tokenizer_section().size());
+    const std::string text = args.require("--ids");
+    std::vector<std::uint32_t> ids;
+    for (const auto& part : split(text, ',')) {
+        if (trim(part).empty()) continue;
+        const auto id = parse_u64(part, "--ids");
+        if (id >= tokenizer.vocab_size()) throw Error("token id out of range: " + std::to_string(id));
+        ids.push_back(static_cast<std::uint32_t>(id));
+    }
+    const std::string decoded = tokenizer.decode(ids);
+    std::fwrite(decoded.data(), 1, decoded.size(), stdout);
+    std::fflush(stdout);
+    return 0;
+}
+
+int command_run(const ParsedArgs& args) {
+    if (args.positional.size() < 2) throw Error("usage: cls run <model.cls> [--prompt <text>]");
+    const fs::path path = path_from_utf8(args.positional[1]);
+    const VerifyMode verify = args.flag("--full") ? VerifyMode::Full : VerifyMode::Header;
+    LoadedModel loaded = load_model(path, verify);
+    const BackendKind backend = Runtime::get().resolve_backend(args.get("--backend", "auto"));
+    const std::uint32_t model_context = loaded.model.config().context;
+    const std::uint32_t requested_context = u32_arg(args, "--ctx", 0);
+    const int context_limit = static_cast<int>(requested_context == 0
+                                                   ? model_context
+                                                   : std::min(requested_context, model_context));
+    if (requested_context > model_context) {
+        log_warn("Core:Session", "requested context {} exceeds the model limit {}; using {}",
+                 requested_context, model_context, model_context);
+    }
+    log_info("Core:Session", "context={} backend={}", context_limit, backend_name(backend));
+    if (backend == BackendKind::Gpu) {
+        log_warn("GPU:Backend", "GPU layer offload is not enabled in this build; running on CPU");
+    }
+
+    SamplerConfig sampler_config;
+    sampler_config.temperature = float_arg(args, "--temp", sampler_config.temperature);
+    sampler_config.top_k = int_arg(args, "--top-k", sampler_config.top_k);
+    sampler_config.top_p = float_arg(args, "--top-p", sampler_config.top_p);
+    sampler_config.min_p = float_arg(args, "--min-p", sampler_config.min_p);
+    sampler_config.repetition_penalty = float_arg(args, "--repetition-penalty", sampler_config.repetition_penalty);
+    sampler_config.seed = u64_arg(args, "--seed", sampler_config.seed);
+    const int max_tokens = std::max(1, int_arg(args, "--max-tokens", 256));
+    const bool stream = !args.flag("--no-stream");
+
+    if (args.values.count("--prompt")) {
+        std::vector<int> history;
+        history.push_back(static_cast<int>(BpeTokenizer::kBosId));
+        const auto prompt_ids = to_int_ids(loaded.tokenizer.encode(args.get("--prompt")));
+        history.insert(history.end(), prompt_ids.begin(), prompt_ids.end());
+        const GenerateStats stats = generate(loaded, history, max_tokens, context_limit, sampler_config,
+                                             stream);
+        std::printf("\n");
+        log_info("Session:Generate", "generated={} time={} tok/s={:.2f}{}", stats.tokens,
+                 format_duration(stats.seconds), stats.tokens_per_second,
+                 stats.stopped_on_eos ? " stop=eos" : "");
+        return 0;
+    }
+
+    const bool interactive = CLS_ISATTY != 0;
+    std::printf("CLS %s | model=%s | vocab=%u context=%u\n", kVersion, path_to_utf8(path).c_str(),
+                loaded.model.config().vocab, loaded.model.config().context);
+    std::printf("Type /help for commands, /exit to quit.\n");
+    std::vector<int> history;
+    history.push_back(static_cast<int>(BpeTokenizer::kBosId));
+    std::string line;
+    while (true) {
+        if (interactive) {
+            std::printf("> ");
+            std::fflush(stdout);
+        }
+        if (!std::getline(std::cin, line)) break;
+        if (line == "/exit" || line == "/quit") break;
+        if (line == "/help") {
+            std::printf("/reset  clear context\n/exit   quit\n/tokens show current context size\n");
+            continue;
+        }
+        if (line == "/reset") {
+            history.assign(1, static_cast<int>(BpeTokenizer::kBosId));
+            log_info("Session:Reset", "context cleared");
+            continue;
+        }
+        if (line == "/tokens") {
+            std::printf("context tokens: %zu\n", history.size());
+            continue;
+        }
+        if (line.empty()) continue;
+        const auto prompt_ids = to_int_ids(loaded.tokenizer.encode(line));
+        history.insert(history.end(), prompt_ids.begin(), prompt_ids.end());
+        const GenerateStats stats = generate(loaded, history, max_tokens, context_limit, sampler_config,
+                                             stream);
+        std::printf("\n");
+        log_info("Session:Generate", "generated={} time={} tok/s={:.2f}", stats.tokens,
+                 format_duration(stats.seconds), stats.tokens_per_second);
+    }
+    return 0;
+}
+
+int command_train(const ParsedArgs& args) {
+    if (args.positional.size() < 2) throw Error("usage: cls train <dataset> --output <model.cls>");
+    const fs::path dataset_path = path_from_utf8(args.positional[1]);
+    const fs::path output_path = path_from_utf8(args.require("--output"));
+
+    std::unique_ptr<LoadedModel> resume;
+    TransformerConfig config;
+    BpeTokenizer tokenizer;
+    if (args.values.count("--resume")) {
+        resume = std::make_unique<LoadedModel>(load_model(path_from_utf8(args.get("--resume")), VerifyMode::Full));
+        config = resume->model.config();
+        tokenizer = resume->tokenizer;
+        log_info("Train:Resume", "resuming from {} (vocab={} context={})", args.get("--resume"),
+                 config.vocab, config.context);
+    } else {
+        const std::uint32_t vocab = std::max<std::uint32_t>(260, u32_arg(args, "--vocab", 4096));
+        const std::uint32_t context = std::max<std::uint32_t>(8, u32_arg(args, "--context", 256));
+        config.vocab = vocab;
+        config.context = context;
+        config.embd = std::max<std::uint32_t>(8, u32_arg(args, "--embd", 256));
+        config.heads = std::max<std::uint32_t>(1, u32_arg(args, "--heads", 4));
+        config.layers = std::max<std::uint32_t>(1, u32_arg(args, "--layers", 4));
+        config.ffn = std::max<std::uint32_t>(8, u32_arg(args, "--ffn", config.embd * 4));
+        config.validate();
+    }
+
+    const std::string arch = args.get("--arch", "transformer");
+    if (arch != "transformer") throw Error("unsupported architecture '" + arch + "' (this build supports transformer)");
+
+    DatasetText dataset = read_dataset(dataset_path);
+    if (dataset.text.empty()) throw Error("dataset is empty");
+
+    if (!resume) {
+        const auto tokenizer_begin = std::chrono::steady_clock::now();
+        log_info("Tokenizer:Train", "learning byte-level BPE (target vocab={})", config.vocab);
+        tokenizer = BpeTokenizer::train(dataset.text, config.vocab, u32_arg(args, "--min-frequency", 2));
+        config.vocab = tokenizer.vocab_size();
+        config.validate();
+        log_info("Tokenizer:Train", "vocab={} merges={} time={}", tokenizer.vocab_size(), tokenizer.merges(),
+                 format_duration(std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                                               tokenizer_begin).count()));
+    }
+
+    std::vector<int> all_ids;
+    for (const auto& file : dataset.files) {
+        all_ids.push_back(static_cast<int>(BpeTokenizer::kBosId));
+        const std::string text = read_text_file(file);
+        const auto ids = to_int_ids(tokenizer.encode(text));
+        all_ids.insert(all_ids.end(), ids.begin(), ids.end());
+        all_ids.push_back(static_cast<int>(BpeTokenizer::kEosId));
+    }
+    log_info("Train:Data", "tokens={}", all_ids.size());
+
+    const float eval_split = std::min(0.5f, std::max(0.0f, float_arg(args, "--eval-split", 0.05f)));
+    std::vector<int> train_ids = all_ids;
+    std::vector<int> eval_ids;
+    if (eval_split > 0.0f && all_ids.size() > 32) {
+        const std::size_t eval_count = static_cast<std::size_t>(all_ids.size() * eval_split);
+        const std::size_t split_at = all_ids.size() - eval_count;
+        train_ids.assign(all_ids.begin(), all_ids.begin() + static_cast<std::ptrdiff_t>(split_at));
+        eval_ids.assign(all_ids.begin() + static_cast<std::ptrdiff_t>(split_at), all_ids.end());
+    }
+
+    const std::size_t context = config.context;
+    const std::size_t stride = std::max<std::size_t>(1, u32_arg(args, "--stride", static_cast<std::uint32_t>(std::max<std::size_t>(1, context / 2))));
+    auto train_windows = build_windows(train_ids, context, stride);
+    auto eval_windows = build_windows(eval_ids, context, context);
+    if (train_windows.empty()) throw Error("dataset is too small to build a training window");
+    if (eval_windows.empty() && !eval_ids.empty()) eval_windows = build_windows(eval_ids, context, context);
+
+    const int epochs = std::max(1, int_arg(args, "--epochs", 10));
+    const int batch_size = std::max(1, int_arg(args, "--batch", 8));
+    const float base_lr = float_arg(args, "--lr", 3e-4f);
+    if (!(base_lr > 0.0f)) throw Error("--lr must be positive");
+    const float weight_decay = float_arg(args, "--weight-decay", 0.01f);
+    const float grad_clip = float_arg(args, "--grad-clip", 1.0f);
+    const std::uint64_t seed = u64_arg(args, "--seed", 42);
+    const std::string name = args.get("--name", path_to_utf8(output_path.stem()));
+    const int checkpoint_every = std::max(0, int_arg(args, "--checkpoint-every", 1));
+    const fs::path checkpoint_dir = args.values.count("--checkpoint-dir")
+                                        ? path_from_utf8(args.get("--checkpoint-dir"))
+                                        : fs::path{};
+
+    const int steps_per_epoch = static_cast<int>((train_windows.size() + batch_size - 1) / batch_size);
+    const int total_steps = epochs * steps_per_epoch;
+    const int warmup_steps = std::max(1, total_steps / 20);
+
+    if (args.flag("--print-config")) {
+        std::printf("{\"arch\":\"transformer\",\"vocab\":%u,\"context\":%u,\"embd\":%u,\"heads\":%u,"
+                    "\"layers\":%u,\"ffn\":%u,\"epochs\":%d,\"batch\":%d,\"lr\":%g,\"weight_decay\":%g,"
+                    "\"grad_clip\":%g,\"eval_split\":%g,\"seed\":%llu,\"windows\":%zu,\"steps\":%d}\n",
+                    config.vocab, config.context, config.embd, config.heads, config.layers, config.ffn,
+                    epochs, batch_size, base_lr, weight_decay, grad_clip, eval_split,
+                    static_cast<unsigned long long>(seed), train_windows.size(), total_steps);
+    }
+
+    Transformer model = resume ? std::move(resume->model) : Transformer(config, seed);
+    const int requested_threads = int_arg(args, "--threads", 1);
+    if (requested_threads > 1) {
+        log_warn("Train:Start", "parallel training is not implemented yet; ignoring --threads {}", requested_threads);
+    }
+    log_info("Train:Start", "epochs={} batch={} windows={} steps={} lr={}", epochs, batch_size,
+             train_windows.size(), total_steps, base_lr);
+
+    std::mt19937_64 rng(seed);
+    std::vector<std::size_t> order(train_windows.size());
+    for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+
+    int step = 0;
+    const auto train_begin = std::chrono::steady_clock::now();
+    std::uint64_t trained_tokens = 0;
+    float last_loss = 0.0f;
+    float eval_loss = 0.0f;
+    for (int epoch = 1; epoch <= epochs; ++epoch) {
+        std::shuffle(order.begin(), order.end(), rng);
+        double epoch_loss = 0.0;
+        int batches = 0;
+        for (std::size_t offset = 0; offset < order.size(); offset += static_cast<std::size_t>(batch_size)) {
+            std::vector<std::vector<int>> batch;
+            batch.reserve(static_cast<std::size_t>(batch_size));
+            for (std::size_t j = offset; j < order.size() && j < offset + static_cast<std::size_t>(batch_size); ++j) {
+                batch.push_back(train_windows[order[j]]);
+                trained_tokens += train_windows[order[j]].size();
+            }
+            ++step;
+            const float lr = learning_rate_at(step, total_steps, warmup_steps, base_lr);
+            last_loss = model.train_batch(batch, lr, step, grad_clip, weight_decay);
+            epoch_loss += last_loss;
+            ++batches;
+            if (step == 1 || step % 10 == 0 || step == total_steps) {
+                const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - train_begin).count();
+                log_info("Train:Step", "epoch={} step={}/{} loss={:.4f} lr={:.6g} tok/s={:.1f}", epoch, step,
+                         total_steps, last_loss, lr, elapsed > 0.0 ? trained_tokens / elapsed : 0.0);
+            }
+        }
+        const float mean_loss = batches ? static_cast<float>(epoch_loss / batches) : 0.0f;
+        if (!eval_windows.empty()) {
+            eval_loss = model.evaluate(eval_windows);
+            log_info("Train:Epoch", "epoch={}/{} loss={:.4f} eval_loss={:.4f}", epoch, epochs, mean_loss, eval_loss);
+        } else {
+            log_info("Train:Epoch", "epoch={}/{} loss={:.4f}", epoch, epochs, mean_loss);
+        }
+
+        if (!checkpoint_dir.empty() && checkpoint_every > 0 && epoch % checkpoint_every == 0) {
+            fs::create_directories(checkpoint_dir);
+            std::map<std::string, std::string> checkpoint_metadata = {
+                {"name", name + "-epoch-" + std::to_string(epoch)},
+                {"training.epoch", std::to_string(epoch)},
+                {"training.step", std::to_string(step)},
+                {"training.loss", std::to_string(last_loss)},
+                {"training.eval_loss", std::to_string(eval_loss)},
+            };
+            save_model(checkpoint_dir / ("epoch-" + std::to_string(epoch) + ".cls"), model, tokenizer,
+                       checkpoint_metadata);
+            save_model(checkpoint_dir / "last.cls", model, tokenizer, checkpoint_metadata);
+        }
+    }
+
+    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - train_begin).count();
+    std::map<std::string, std::string> metadata = {
+        {"name", name},
+        {"training.files", std::to_string(dataset.files.size())},
+        {"training.bytes", std::to_string(dataset.bytes)},
+        {"training.tokens", std::to_string(all_ids.size())},
+        {"training.epochs", std::to_string(epochs)},
+        {"training.batch", std::to_string(batch_size)},
+        {"training.lr", std::to_string(base_lr)},
+        {"training.weight_decay", std::to_string(weight_decay)},
+        {"training.grad_clip", std::to_string(grad_clip)},
+        {"training.seed", std::to_string(seed)},
+        {"training.loss", std::to_string(last_loss)},
+        {"training.eval_loss", std::to_string(eval_loss)},
+        {"training.seconds", std::to_string(elapsed)},
+        {"created.unix", std::to_string(static_cast<long long>(std::time(nullptr)))},
+    };
+    save_model(output_path, model, tokenizer, std::move(metadata));
+    log_info("Train:Done", "output={} tokens={} time={} tok/s={:.1f}", path_to_utf8(output_path),
+             trained_tokens, format_duration(elapsed), elapsed > 0.0 ? trained_tokens / elapsed : 0.0);
+    return 0;
+}
+
+int command_bench(const ParsedArgs& args) {
+    if (args.positional.size() < 2) throw Error("usage: cls bench <model.cls> [--prefill N] [--decode N]");
+    const fs::path path = path_from_utf8(args.positional[1]);
+    LoadedModel loaded = load_model(path, VerifyMode::Header);
+    const BackendKind backend = Runtime::get().resolve_backend(args.get("--backend", "cpu"));
+    if (backend == BackendKind::Gpu) {
+        GpuBackend gpu;
+        std::string error;
+        if (!gpu.initialize(error)) throw Error("GPU initialization failed: " + error);
+        constexpr int m = 512;
+        constexpr int n = 512;
+        constexpr int k = 2048;
+        std::vector<float> a(static_cast<std::size_t>(m) * k, 0.01f);
+        std::vector<float> b(static_cast<std::size_t>(n) * k, 0.02f);
+        std::vector<float> c(static_cast<std::size_t>(m) * n, 0.0f);
+        if (!gpu.matmul(a.data(), b.data(), c.data(), m, n, k, error)) {
+            throw Error("GPU warmup failed: " + error);
+        }
+        constexpr int iterations = 10;
+        const auto begin = std::chrono::steady_clock::now();
+        for (int i = 0; i < iterations; ++i) {
+            if (!gpu.matmul(a.data(), b.data(), c.data(), m, n, k, error)) {
+                throw Error("GPU matmul failed: " + error);
+            }
+        }
+        const auto end = std::chrono::steady_clock::now();
+        const double seconds = std::chrono::duration<double>(end - begin).count() / iterations;
+        const double gflops = (2.0 * m * n * k) / seconds / 1e9;
+        if (args.flag("--json")) {
+            std::printf("{\"backend\":\"d3d12\",\"adapter\":%s,\"rows\":%d,\"cols\":%d,"
+                        "\"inner\":%d,\"matmul_seconds\":%.6f,\"gflops\":%.3f}\n",
+                        json_string(gpu.adapter_name()).c_str(), m, n, k, seconds, gflops);
+            return 0;
+        }
+        std::printf("Backend        : d3d12\n");
+        std::printf("Adapter        : %s\n", gpu.adapter_name().c_str());
+        std::printf("Matmul         : %dx%dx%d in %s (%.2f GFLOP/s)\n", m, n, k,
+                    format_duration(seconds).c_str(), gflops);
+        return 0;
+    }
+    const int prefill = std::max(1, int_arg(args, "--prefill", 128));
+    const int decode = std::max(1, int_arg(args, "--decode", 64));
+    const int context = static_cast<int>(loaded.model.config().context);
+    const int prefill_tokens = std::min(prefill, context);
+    std::mt19937_64 rng(1234);
+    std::uniform_int_distribution<int> distribution(4, static_cast<int>(loaded.tokenizer.vocab_size()) - 1);
+    std::vector<int> history;
+    history.reserve(static_cast<std::size_t>(prefill_tokens + decode + 1));
+    for (int i = 0; i < prefill_tokens; ++i) history.push_back(distribution(rng));
+
+    const auto prefill_begin = std::chrono::steady_clock::now();
+    std::vector<float> logits = loaded.model.logits(history);
+    const auto prefill_end = std::chrono::steady_clock::now();
+    const double prefill_seconds = std::chrono::duration<double>(prefill_end - prefill_begin).count();
+
+    SamplerConfig sampler_config;
+    sampler_config.temperature = 0.01f;
+    sampler_config.top_k = 1;
+    sampler_config.top_p = 1.0f;
+    sampler_config.repetition_penalty = 1.0f;
+    Sampler sampler(sampler_config);
+    const auto decode_begin = std::chrono::steady_clock::now();
+    for (int i = 0; i < decode; ++i) {
+        const int token = sampler.pick(logits, history);
+        history.push_back(token);
+        if (static_cast<int>(history.size()) > context) {
+            history.erase(history.begin(), history.begin() + (static_cast<int>(history.size()) - context));
+        }
+        logits = loaded.model.logits(history);
+    }
+    const auto decode_end = std::chrono::steady_clock::now();
+    const double decode_seconds = std::chrono::duration<double>(decode_end - decode_begin).count();
+    const double prefill_rate = prefill_seconds > 0.0 ? prefill_tokens / prefill_seconds : 0.0;
+    const double decode_rate = decode_seconds > 0.0 ? decode / decode_seconds : 0.0;
+
+    if (args.flag("--json")) {
+        std::printf("{\"backend\":\"cpu\",\"prefill_tokens\":%d,\"prefill_seconds\":%.6f,"
+                    "\"prefill_tokens_per_second\":%.3f,\"decode_tokens\":%d,\"decode_seconds\":%.6f,"
+                    "\"decode_tokens_per_second\":%.3f,\"time_to_first_token_seconds\":%.6f}\n",
+                    prefill_tokens, prefill_seconds, prefill_rate, decode, decode_seconds, decode_rate,
+                    prefill_seconds);
+        return 0;
+    }
+    std::printf("Backend        : cpu\n");
+    std::printf("Prefill        : %d tokens in %s (%.2f tok/s)\n", prefill_tokens,
+                format_duration(prefill_seconds).c_str(), prefill_rate);
+    std::printf("Decode         : %d tokens in %s (%.2f tok/s)\n", decode,
+                format_duration(decode_seconds).c_str(), decode_rate);
+    std::printf("Time to first  : %s\n", format_duration(prefill_seconds).c_str());
+    return 0;
+}
+
+int command_diff(const ParsedArgs& args) {
+    if (args.positional.size() < 3) throw Error("usage: cls diff <old.cls> <new.cls>");
+    ModelFile old_model = ModelFile::open(path_from_utf8(args.positional[1]), VerifyMode::Full);
+    ModelFile new_model = ModelFile::open(path_from_utf8(args.positional[2]), VerifyMode::Full);
+
+    int differences = 0;
+    for (const auto& [key, value] : old_model.metadata()) {
+        const auto it = new_model.metadata().find(key);
+        if (it == new_model.metadata().end() || it->second != value) {
+            std::printf("metadata  %-24s %s -> %s\n", key.c_str(), value.c_str(),
+                        it == new_model.metadata().end() ? "<missing>" : it->second.c_str());
+            ++differences;
+        }
+    }
+    for (const auto& [key, value] : new_model.metadata()) {
+        if (!old_model.metadata().count(key)) {
+            std::printf("metadata  %-24s <missing> -> %s\n", key.c_str(), value.c_str());
+            ++differences;
+        }
+    }
+    for (const auto& old_tensor : old_model.tensors()) {
+        const TensorInfo* new_tensor = new_model.find_tensor(old_tensor.name);
+        if (!new_tensor) {
+            std::printf("tensor    %-24s removed\n", old_tensor.name.c_str());
+            ++differences;
+        } else if (new_tensor->hash != old_tensor.hash || new_tensor->shape != old_tensor.shape) {
+            std::printf("tensor    %-24s %s -> %s\n", old_tensor.name.c_str(),
+                        hex_u64(old_tensor.hash).c_str(), hex_u64(new_tensor->hash).c_str());
+            ++differences;
+        }
+    }
+    for (const auto& new_tensor : new_model.tensors()) {
+        if (!old_model.find_tensor(new_tensor.name)) {
+            std::printf("tensor    %-24s added\n", new_tensor.name.c_str());
+            ++differences;
+        }
+    }
+    if (differences == 0) {
+        std::printf("models are identical\n");
+    } else {
+        std::printf("%d difference(s)\n", differences);
+    }
+    return differences == 0 ? 0 : 1;
 }
 
 } // namespace
 
 int main(int argc, char** argv) {
-#ifdef _WIN32
-    SetConsoleOutputCP(CP_UTF8);
-    SetConsoleCP(CP_UTF8);
-    int wide_argc = 0;
-    LPWSTR* wide_argv = CommandLineToArgvW(GetCommandLineW(), &wide_argc);
-    std::vector<std::string> utf8_storage;
-    std::vector<char*> utf8_argv;
-    if (wide_argv) {
-        utf8_storage.reserve(static_cast<std::size_t>(wide_argc));
-        utf8_argv.reserve(static_cast<std::size_t>(wide_argc));
-        for (int i = 0; i < wide_argc; ++i) {
-            const int needed = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide_argv[i], -1, nullptr, 0, nullptr, nullptr);
-            if (needed <= 0) { LocalFree(wide_argv); std::cerr << "Invalid UTF-16 command-line argument.\n"; return 2; }
-            std::string value(static_cast<std::size_t>(needed), '\0');
-            WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide_argv[i], -1, value.data(), needed, nullptr, nullptr);
-            value.resize(static_cast<std::size_t>(needed - 1));
-            utf8_storage.push_back(std::move(value));
+    try {
+        std::vector<std::string> raw_args;
+        for (int i = 1; i < argc; ++i) raw_args.emplace_back(argv[i]);
+        ParsedArgs args = parse_args(raw_args);
+        Runtime::get().configure_from_environment();
+        apply_global_options(args);
+        if (args.flag("--version")) {
+            print_version();
+            return 0;
         }
-        LocalFree(wide_argv);
-        for (auto& value : utf8_storage) utf8_argv.push_back(value.data());
-        argc = wide_argc;
-        argv = utf8_argv.data();
-    }
+        if (args.flag("--help") || args.positional.empty()) {
+            print_help();
+            return args.positional.empty() && !args.flag("--help") ? 2 : 0;
+        }
+        const std::string command = args.positional[0];
+        log_info(kRuntimeService, "CLS {} ({})", kVersion,
+#if defined(NDEBUG)
+                 "release"
+#else
+                 "debug"
 #endif
-    const Args args = parse_args(argc, argv);
-    if (!args.parse_error.empty()) {
-        std::cerr << "Config error: " << args.parse_error << "\n";
-        return 2;
+        );
+        if (command == "doctor") return command_doctor(args);
+        if (command == "inspect") return command_inspect(args);
+        if (command == "tokenize") return command_tokenize(args);
+        if (command == "detokenize") return command_detokenize(args);
+        if (command == "run") return command_run(args);
+        if (command == "train") return command_train(args);
+        if (command == "bench") return command_bench(args);
+        if (command == "diff") return command_diff(args);
+        throw Error("unknown command '" + command + "' (run 'cls --help')");
+    } catch (const std::exception& error) {
+        log_error("Core:Error", "{}", error.what());
+        return 1;
     }
-    if (args.help || args.pos.empty()) {
-        print_usage();
-        return args.help ? 0 : 1;
-    }
-
-    const std::string cmd = args.pos[0];
-    if (cmd == "scan") return cmd_scan(args);
-    if (cmd == "build") return cmd_build(args);
-    if (cmd == "train") return cmd_train(args);
-    if (cmd == "update") return cmd_update(args);
-    if (cmd == "diff") return cmd_diff(args);
-    if (cmd == "inspect") return cmd_inspect(args);
-    if (cmd == "run") return cmd_run(args);
-    if (cmd == "chat") return cmd_chat(args);
-    if (cmd == "reason") return cmd_reason(args);
-    if (cmd == "service") return cmd_service(args);
-    if (cmd == "bench") return cmd_bench(args);
-    std::cerr << "Bilinmeyen komut: " << cmd << "\n\n";
-    print_usage();
-    return 1;
 }

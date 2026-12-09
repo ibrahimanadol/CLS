@@ -1,0 +1,40 @@
+CLS is a small language model runtime, trainer and software development kit.
+The runtime loads a model file, prepares a context, opens a session and
+generates tokens one step at a time. Every component reports through a service
+tag such as Core:Loader, Model:Init, Session:Generate or GPU:D3D12.
+
+The model file is self describing. It stores metadata, a byte level BPE
+tokenizer, a tensor table and an expert table in one memory mapped container.
+Each section carries a checksum, so a damaged file is rejected before it can be
+used. The loader never trusts a size or an offset found in the file.
+
+Training is explicit. A forward pass caches the normalized tensors, the queries,
+the keys, the values, the attention probabilities and the feed forward
+activations. A backward pass walks the layers in reverse and writes gradients
+into the same parameter storage that the optimizer updates. AdamW applies
+decoupled weight decay, and global gradient clipping keeps long sequences from
+destabilizing the run. The learning rate follows a short warmup and a cosine
+decay to ten percent of its base value.
+
+The tokenizer starts from the 256 raw byte symbols and learns merges on the
+training text. Because the byte alphabet is always present, any Unicode input
+can be encoded and decoded without an unknown token. Special identifiers for
+beginning of sequence, end of sequence, padding and unknown bytes are reserved
+below the byte range.
+
+Inference runs on the CPU by default. The AVX2 and AVX-512 kernels are compiled
+as separate objects and selected at runtime after a CPUID check, so the same
+binary runs on older machines. The D3D12 backend keeps its device, queue,
+command list, fence, root signature and pipeline state alive between calls and
+reuses its staging buffers. A reference matmul verifies the GPU path on demand.
+
+The expert table is reserved for continual learning. An expert is a named block
+of parameters with a type, a rank and a weight. The format can describe such a
+block before the training code that uses it is complete. This keeps the model
+container stable while the learning system grows.
+
+The command line is a thin layer over the same C ABI that external programs
+use. A host can subscribe to log records, register to a service channel, load a
+model, create a context and stream generated tokens through a callback. The ABI
+uses explicitly sized structures and versioned entry points, so a newer library
+can reject an older caller instead of reading past the end of a structure.
