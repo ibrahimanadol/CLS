@@ -52,6 +52,42 @@ What exists today:
 The current model is one dense checkpoint. All knowledge and all dialogue
 behaviour share the same weights. That is the limitation this plan removes.
 
+### 2.1 Observed response instability
+
+The current checkpoints are experimental and do not yet produce reliable
+answers. The observed instability is a model/data/training limitation, not
+evidence of unstable CPU or hardware behaviour.
+
+Main causes and measurements:
+
+- **Limited capacity:** the model has 1,115,264 parameters, a 2048-token
+  vocabulary and a context length of 128 tokens. The embedding and output
+  vocabulary layers alone use a substantial part of this small parameter
+  budget.
+- **Very small corpus:** the Core run contains about 35.6K tokenizer tokens.
+  The Chat set contains 627 examples and about 23.6K tokenizer tokens. This is
+  far too little varied text to establish broad English fluency.
+- **Chat distribution is narrow:** 488 of the 627 Chat examples are short
+  question/answer pairs. Their repeated `User:` / `Assistant:` structure can
+  teach surface patterns without teaching robust answer generation.
+- **Weak and limited evaluation:** the Chat evaluation split contains only 31
+  examples. Its loss is not a reliable estimate of generalization or answer
+  quality. The 30-epoch fine-tune reached an evaluation loss of about 3.09
+  (per-token perplexity about 22), yet direct prompt tests still produced
+  repetitive and incoherent responses.
+- **Core starts undertrained:** after the 15-epoch base run, evaluation loss
+  was about 6.15. A separate higher-learning-rate continuation reduced
+  training loss while evaluation loss first improved and then regressed,
+  indicating overfitting.
+
+Therefore, falling training or evaluation loss alone does not prove that the
+model answers correctly. Improving reliability requires more varied English
+data, a larger model, a context length appropriate to the task, and a separate
+representative held-out test set. Chat should remain a conversation and
+system-instruction layer, not a substitute for Core knowledge. Until those
+changes are evaluated successfully, these checkpoints must be described as
+experimental rather than reliable assistants.
+
 ## 3. Target runtime shape
 
 ```text
