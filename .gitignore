@@ -1,0 +1,15 @@
+﻿/build/
+/out/
+/.vs/
+/.vscode/
+/.cache/
+*.obj
+*.pdb
+*.exe
+*.dll
+*.lib
+*.exp
+*.ilk
+*.cls.tmp
+*.cls
+CMakeUserPresets.json
