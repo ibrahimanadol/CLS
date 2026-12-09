@@ -84,7 +84,7 @@ cls train <dataset> --output <model.cls> [options]
 | `--lr <float>` | `3e-4` | peak learning rate |
 | `--weight-decay <float>` | `0.01` | AdamW decoupled weight decay |
 | `--grad-clip <float>` | `1.0` | global gradient norm clip; `0` disables |
-| `--eval-split <float>` | `0.05` | held-out tail fraction, clamped to 0–0.5 |
+| `--eval-split <float>` | `0.05` | held-out fraction, clamped to 0–0.5; Core splits whole files, Chat splits whole examples |
 | `--stride <n>` | `context / 2` | window stride |
 | `--min-frequency <n>` | `2` | minimum BPE merge frequency |
 | `--seed <n>` | `42` | initialization and shuffle seed |
@@ -93,7 +93,17 @@ cls train <dataset> --output <model.cls> [options]
 | `--checkpoint-every <n>` | `1` | epochs between checkpoints |
 | `--resume <model.cls>` | none | continue from an existing model |
 | `--chat-format <name>` | none | train dialogue examples one by one; only `user-assistant` is supported |
+| `--expert <name>` | none | train a named LoRA expert; requires `--resume`, `--adapter lora` and `--freeze-core` |
+| `--adapter <name>` | none | adapter type; currently only `lora` |
+| `--rank <n>` | `8` | LoRA rank when training an expert |
+| `--freeze-core` | off | require and freeze Core weights during expert training |
 | `--print-config` | off | print the resolved configuration as JSON to stdout |
+
+Core evaluation holds out whole files; Chat evaluation holds out whole
+`User:`/`Assistant:` examples. Both splits are deterministic for a given seed,
+and the tokenizer is learned only from the training split. Reported loss is
+weighted by the number of predicted target tokens, rather than by the number of
+windows. A single-file Core dataset cannot provide a file-level eval split.
 
 The learning rate follows a short warmup (about 5% of steps) and a cosine decay
 to 10% of the base rate. Gradients are clipped before the AdamW update.
@@ -101,6 +111,26 @@ to 10% of the base rate. Gradients are clipped before the AdamW update.
 `--resume` reuses the architecture and tokenizer stored in the model and starts
 from its weights. Optimizer moments and RNG state are not restored in this
 version; the run restarts them.
+
+### LoRA expert training
+
+Train a domain adapter from a Core checkpoint without changing Core weights.
+The checkpoint tokenizer and architecture are reused. Existing LoRA experts in
+the checkpoint are preserved in the output package but deactivated while the
+new expert trains.
+
+```sh
+cls train TrainingSet/Core/Mathematics --resume models/n0lanv3.cls \
+  --output build/n0lanv3-mathematics.cls \
+  --expert mathematics --adapter lora --rank 8 --freeze-core \
+  --epochs 10 --batch 8 --lr 0.0001
+```
+
+Each eligible attention/FFN/output linear matrix receives LoRA A/B tensors.
+Expert weights are saved under `expert.<name>.*` in the same CLS3 package.
+The runtime can explicitly activate the named expert or route to it with
+`--expert auto`. A one-file domain dataset cannot provide a file-level eval
+split.
 
 ### Chat fine-tuning
 
@@ -163,6 +193,9 @@ cls run <model.cls> [--prompt <text>] [options]
 | `--backend <auto|cpu|gpu>` | `auto` | `auto` resolves to CPU; `gpu` warns and runs on CPU |
 | `--stream` / `--no-stream` | stream | print tokens as they are produced or collect them |
 | `--chat` / `--no-chat` | from metadata | force or disable `User:`/`Assistant:` prompting |
+| `--expert <name|none|auto>` | `none` | explicitly activate an embedded LoRA expert or use deterministic keyword routing |
+| `--ram-budget <size>` | unlimited | reject expert activation if Core + adapter F32 weights exceed the budget; accepts bytes, KB/MB/GB or KiB/MiB/GiB |
+| `--system <text>` | none | prepend a system instruction; requires chat mode |
 | `--full` | off | full checksum verification before loading |
 
 Interactive commands: `/help`, `/reset`, `/tokens`, `/exit` (or `/quit`).
@@ -170,13 +203,26 @@ Interactive commands: `/help`, `/reset`, `/tokens`, `/exit` (or `/quit`).
 Generation stops on the EOS token. In chat mode the prompt is wrapped as
 `User: <text>` followed by `Assistant:`, generation stops when the model starts a
 new `User:` turn, and the visible answer is kept in context for follow-up turns.
+Interactive chat removes old turns as complete units to fit the context; the
+system instruction is retained.
 The CLI logs `Session:Generate` with token count, duration and tokens per second.
 
 ```sh
 cls run build/demo.cls --prompt "The runtime" --max-tokens 64 --temp 0.7 --top-k 40
 cls run build/chat.cls --prompt "Hello" --max-tokens 96
+cls run build/chat.cls --prompt "Hello" --system "Answer in concise English."
+cls run build/model.cls --prompt "What is 12 times 8?" --expert mathematics
 cls --debug run build/demo.cls --prompt "hello" --full
 ```
+
+An explicitly selected LoRA expert must be embedded in the same CLS3 file as
+the Core model. Only that expert's tensors are copied into memory. `auto` uses
+a deterministic keyword router, activates at most one expert, and falls back to
+Core when the routed expert is unavailable. A learned router and
+RAM-budgeted multi-expert caching are not implemented yet. The current
+`--ram-budget` check covers only Core and adapter weight storage; it is a lower
+bound, not a hard process-RSS limit, because activations and runtime overhead
+are not included.
 
 `--backend gpu` is accepted but does not perform GPU inference in this build.
 The CLI says so explicitly and continues on the CPU.

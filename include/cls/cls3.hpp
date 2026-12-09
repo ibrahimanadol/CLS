@@ -19,6 +19,11 @@ enum class VerifyMode {
 
 const char* verify_mode_name(VerifyMode mode);
 
+enum class ExpertType : std::uint32_t {
+    Core = 0,
+    LoRA = 1,
+};
+
 struct TensorInfo {
     std::string name;
     DType dtype = DType::F32;

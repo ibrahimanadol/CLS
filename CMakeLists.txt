@@ -29,6 +29,7 @@ set(CLS_CORE_SOURCES
   src/runtime/service.cpp
   src/runtime/util.cpp
   src/runtime/runtime.cpp
+  src/runtime/router.cpp
   src/model/cls3.cpp
   src/tokenizer/bpe.cpp
   src/engine/ops.cpp

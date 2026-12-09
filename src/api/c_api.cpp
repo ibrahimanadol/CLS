@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -164,6 +165,23 @@ std::vector<std::vector<int>> build_windows(const std::vector<int>& ids, std::si
                                  ids.begin() + static_cast<std::ptrdiff_t>(end));
         }
         if (end == ids.size()) break;
+    }
+    return windows;
+}
+
+std::vector<std::vector<int>> build_file_windows(const std::vector<std::string>& files,
+                                                 const BpeTokenizer& tokenizer,
+                                                 std::size_t context, std::size_t stride) {
+    std::vector<std::vector<int>> windows;
+    for (const auto& file : files) {
+        std::vector<int> ids;
+        ids.push_back(static_cast<int>(BpeTokenizer::kBosId));
+        const auto encoded = to_int_ids(tokenizer.encode(read_text_file(path_from_utf8(file))));
+        ids.insert(ids.end(), encoded.begin(), encoded.end());
+        ids.push_back(static_cast<int>(BpeTokenizer::kEosId));
+        auto file_windows = build_windows(ids, context, stride);
+        windows.insert(windows.end(), std::make_move_iterator(file_windows.begin()),
+                       std::make_move_iterator(file_windows.end()));
     }
     return windows;
 }
@@ -633,15 +651,31 @@ int cls_trainer_run(cls_trainer* trainer, cls_train_callback callback, void* use
         const fs::path dataset_path = path_from_utf8(trainer->dataset);
         const auto files = collect_dataset_files(dataset_path);
         if (files.empty()) throw Error("no training files found under " + trainer->dataset);
+        std::vector<std::size_t> file_order(files.size());
+        for (std::size_t i = 0; i < file_order.size(); ++i) file_order[i] = i;
+        std::vector<bool> is_eval_file(files.size(), false);
+        if (trainer->eval_split > 0.0f && files.size() > 1) {
+            std::mt19937_64 split_rng(trainer->seed ^ 0x6a09e667f3bcc909ull);
+            std::shuffle(file_order.begin(), file_order.end(), split_rng);
+            const std::size_t eval_count = std::min(
+                files.size() - 1,
+                std::max<std::size_t>(1, static_cast<std::size_t>(files.size() * trainer->eval_split)));
+            for (std::size_t i = 0; i < eval_count; ++i) is_eval_file[file_order[i]] = true;
+        } else if (trainer->eval_split > 0.0f) {
+            log_warn("Train:Data", "file-level evaluation requires at least two files; eval is disabled");
+        }
+
         std::string corpus;
         std::uint64_t bytes = 0;
-        for (const auto& file : files) {
-            const std::string text = read_text_file(path_from_utf8(file));
+        for (std::size_t i = 0; i < files.size(); ++i) {
+            const std::string text = read_text_file(path_from_utf8(files[i]));
             bytes += text.size();
-            corpus += text;
-            if (!text.empty() && text.back() != '\n') corpus += '\n';
+            if (!is_eval_file[i]) {
+                corpus += text;
+                if (!text.empty() && text.back() != '\n') corpus += '\n';
+            }
         }
-        if (corpus.empty()) throw Error("dataset is empty");
+        if (corpus.empty()) throw Error("training split is empty");
         if (!trainer->has_model) {
             trainer->tokenizer = BpeTokenizer::train(corpus, trainer->vocab, trainer->min_frequency);
             TransformerConfig config;
@@ -656,27 +690,42 @@ int cls_trainer_run(cls_trainer* trainer, cls_train_callback callback, void* use
             trainer->has_model = true;
         }
         std::vector<int> all_ids;
-        for (const auto& file : files) {
+        std::vector<std::string> train_files;
+        std::vector<std::string> eval_files;
+        std::size_t train_file_count = 0;
+        std::size_t eval_file_count = 0;
+        for (std::size_t i = 0; i < files.size(); ++i) {
+            const auto ids = to_int_ids(
+                trainer->tokenizer.encode(read_text_file(path_from_utf8(files[i]))));
             all_ids.push_back(static_cast<int>(BpeTokenizer::kBosId));
-            const auto ids = to_int_ids(trainer->tokenizer.encode(read_text_file(path_from_utf8(file))));
             all_ids.insert(all_ids.end(), ids.begin(), ids.end());
             all_ids.push_back(static_cast<int>(BpeTokenizer::kEosId));
+            (is_eval_file[i] ? eval_files : train_files).push_back(files[i]);
+            if (is_eval_file[i]) ++eval_file_count;
+            else ++train_file_count;
         }
-        std::vector<int> train_ids = all_ids;
-        std::vector<int> eval_ids;
-        if (trainer->eval_split > 0.0f && all_ids.size() > 32) {
-            const std::size_t eval_count = static_cast<std::size_t>(all_ids.size() * trainer->eval_split);
-            const std::size_t split_at = all_ids.size() - eval_count;
-            train_ids.assign(all_ids.begin(), all_ids.begin() + static_cast<std::ptrdiff_t>(split_at));
-            eval_ids.assign(all_ids.begin() + static_cast<std::ptrdiff_t>(split_at), all_ids.end());
-        }
+        log_info("Train:Data", "files train={} eval={}", train_file_count, eval_file_count);
         const std::size_t stride = trainer->stride == 0
                                        ? std::max<std::size_t>(1, trainer->model.config().context / 2)
                                        : trainer->stride;
-        auto train_windows = build_windows(train_ids, trainer->model.config().context, stride);
-        auto eval_windows = build_windows(eval_ids, trainer->model.config().context,
-                                          trainer->model.config().context);
+        auto train_windows = build_file_windows(train_files, trainer->tokenizer,
+                                                trainer->model.config().context, stride);
+        auto eval_windows = build_file_windows(eval_files, trainer->tokenizer,
+                                               trainer->model.config().context,
+                                               trainer->model.config().context);
         if (train_windows.empty()) throw Error("dataset is too small to build a training window");
+        const auto target_count = [](const std::vector<std::vector<int>>& windows) {
+            std::uint64_t count = 0;
+            for (const auto& window : windows) {
+                if (window.size() > 1) count += window.size() - 1;
+            }
+            return count;
+        };
+        const std::uint64_t train_target_tokens = target_count(train_windows);
+        const std::uint64_t eval_target_tokens = target_count(eval_windows);
+        log_info("Train:Data", "target_tokens train={} eval={} eval_strategy={}",
+                 train_target_tokens, eval_target_tokens,
+                 eval_windows.empty() ? "none" : "file");
         const int steps_per_epoch =
             static_cast<int>((train_windows.size() + static_cast<std::size_t>(trainer->batch) - 1) /
                              static_cast<std::size_t>(trainer->batch));
@@ -691,22 +740,26 @@ int cls_trainer_run(cls_trainer* trainer, cls_train_callback callback, void* use
         float eval_loss = 0.0f;
         for (int epoch = 1; epoch <= trainer->epochs; ++epoch) {
             std::shuffle(order.begin(), order.end(), rng);
-            double epoch_loss = 0.0;
-            int batches = 0;
+            double epoch_loss_sum = 0.0;
+            std::uint64_t epoch_target_tokens = 0;
             for (std::size_t offset = 0; offset < order.size();
                  offset += static_cast<std::size_t>(trainer->batch)) {
                 std::vector<std::vector<int>> batch;
+                std::uint64_t batch_target_tokens = 0;
                 for (std::size_t j = offset;
                      j < order.size() && j < offset + static_cast<std::size_t>(trainer->batch); ++j) {
-                    batch.push_back(train_windows[order[j]]);
-                    trained_tokens += train_windows[order[j]].size();
+                    const auto& sequence = train_windows[order[j]];
+                    batch.push_back(sequence);
+                    const std::size_t targets = sequence.size() - 1;
+                    batch_target_tokens += targets;
+                    trained_tokens += targets;
                 }
                 ++step;
                 const float lr = learning_rate_at(step, total_steps, warmup_steps, trainer->learning_rate);
                 last_loss = trainer->model.train_batch(batch, lr, step, trainer->grad_clip,
                                                        trainer->weight_decay);
-                epoch_loss += last_loss;
-                ++batches;
+                epoch_loss_sum += static_cast<double>(last_loss) * batch_target_tokens;
+                epoch_target_tokens += batch_target_tokens;
                 if (callback) {
                     cls_train_progress progress{};
                     progress.struct_size = sizeof(progress);
@@ -719,7 +772,9 @@ int cls_trainer_run(cls_trainer* trainer, cls_train_callback callback, void* use
                     callback(&progress, user);
                 }
             }
-            const float mean_loss = batches ? static_cast<float>(epoch_loss / batches) : 0.0f;
+            const float mean_loss = epoch_target_tokens
+                                        ? static_cast<float>(epoch_loss_sum / epoch_target_tokens)
+                                        : 0.0f;
             if (!eval_windows.empty()) eval_loss = trainer->model.evaluate(eval_windows);
             log_info("Train:Epoch", "epoch={}/{} loss={:.4f} eval_loss={:.4f}", epoch, trainer->epochs,
                      mean_loss, eval_loss);
@@ -748,6 +803,13 @@ int cls_trainer_run(cls_trainer* trainer, cls_train_callback callback, void* use
             {"training.files", std::to_string(files.size())},
             {"training.bytes", std::to_string(bytes)},
             {"training.tokens", std::to_string(all_ids.size())},
+            {"training.train_targets", std::to_string(train_target_tokens)},
+            {"training.eval_targets", std::to_string(eval_target_tokens)},
+            {"training.eval_strategy", eval_windows.empty() ? "none" : "file"},
+            {"training.train_files", std::to_string(train_file_count)},
+            {"training.eval_files", std::to_string(eval_file_count)},
+            {"training.train_windows", std::to_string(train_windows.size())},
+            {"training.eval_windows", std::to_string(eval_windows.size())},
             {"training.epochs", std::to_string(trainer->epochs)},
             {"training.batch", std::to_string(trainer->batch)},
             {"training.lr", std::to_string(trainer->learning_rate)},

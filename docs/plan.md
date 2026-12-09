@@ -1,8 +1,28 @@
 # Next-phase plan: core-resident, expert-on-demand, chat-orchestrated
 
-Status: planning draft
+Status: implementation in progress
 Target: the model generation after the current `N0lanV3` baseline
 Scope: model architecture, dataset split, router, runtime, SDK, CLI, hardware
+
+## Implementation progress
+
+- **M0 - measurement baseline:** implemented token-weighted train/eval loss,
+  deterministic file-level Core holdout, chat-example holdout, and tokenizer
+  training on the training split. CLI and C SDK training share these semantics.
+- **M1 - expert package/load path:** CLS3 validates typed expert records;
+  named LoRA tensors can be loaded, activated, and unloaded explicitly. Core
+  checkpoints with legacy transposed FFN/output-head shape metadata remain
+  loadable.
+- **M2 - first router:** deterministic keyword routing is available with
+  `--expert auto`; missing experts fall back to Core. A learned classifier and
+  confidence calibration are not implemented.
+- **M3 - resident runtime:** Core remains loaded while a single selected LoRA
+  expert is loaded on demand. A weights-only RAM lower-bound check is available
+  through `--ram-budget`; it is not a hard process-RSS limit. Chat accepts an
+  explicit system prompt and trims complete turns.
+- **Remaining:** LoRA adapter training, multi-expert packaging/LRU cache,
+  process-level RAM accounting, learned routing and calibration, SDK expert
+  controls, and the larger parameter/context/vocabulary profiles.
 
 ## 1. Goal
 

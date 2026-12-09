@@ -237,9 +237,24 @@ table is a packed array of `ExpertEntryRecord`, 80 bytes each:
 | 72     | 4    | `weight`       | blend or routing weight |
 | 76     | 4    | `reserved`     | `0` |
 
-The current trainer writes zero experts. The table is part of CLS3 from version
-1 so that expert training, routing and checkpoint merging can be added without
-changing the container.
+Expert names are unique within a model. Type `0` is reserved for the Core
+record and must have rank `0`; type `1` identifies a LoRA adapter and must have
+a positive rank. Weights must be finite. Unsupported types, duplicate names,
+invalid ranks and overflowing parameter ranges are rejected by both the reader
+and writer.
+
+LoRA tensor association uses the following name convention:
+
+```text
+expert.<expert-name>.<target-parameter>.lora_a
+expert.<expert-name>.<target-parameter>.lora_b
+```
+
+The A matrix has shape `[input_width, rank]`; the B matrix has shape
+`[rank, output_width]`. Expert records remain optional, so existing Core-only
+CLS3 files are unchanged. The CLI can validate, load and explicitly activate a
+named LoRA expert from the same CLS3 file. The trainer does not yet create LoRA
+adapters; automatic routing and budgeted caching remain later milestones.
 
 ## Verification modes
 

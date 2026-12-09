@@ -107,6 +107,25 @@ struct Transformer::Impl {
         std::vector<LayerCache> layers;
     } cache;
 
+    struct LoRATarget {
+        std::uint32_t rank = 0;
+        std::vector<float> a;
+        std::vector<float> b;
+        std::vector<float> grad_a;
+        std::vector<float> grad_b;
+        std::vector<float> m_a;
+        std::vector<float> v_a;
+        std::vector<float> m_b;
+        std::vector<float> v_b;
+    };
+    struct LoRAExpert {
+        float weight = 1.0f;
+        std::unordered_map<std::string, LoRATarget> targets;
+    };
+    std::unordered_map<std::string, LoRAExpert> experts;
+    std::vector<std::string> active_experts;
+    std::string training_expert;
+
     Parameter& param(std::size_t i) { return params[i]; }
     const Parameter& param(std::size_t i) const { return params[i]; }
     Parameter& by_name(const std::string& name) {
@@ -118,6 +137,86 @@ struct Transformer::Impl {
         const auto it = index.find(name);
         if (it == index.end()) throw Error("unknown parameter: " + name);
         return params[it->second];
+    }
+
+    void matmul_with_experts(const float* input, const float* weight, float* output,
+                             int rows, int inner, int columns, const std::string& target_name) const {
+        ops::matmul(input, weight, output, rows, inner, columns);
+        for (const auto& expert_name : active_experts) {
+            const auto expert_it = experts.find(expert_name);
+            if (expert_it == experts.end()) throw Error("active expert is not loaded: " + expert_name);
+            const auto target_it = expert_it->second.targets.find(target_name);
+            if (target_it == expert_it->second.targets.end()) continue;
+            const auto& target = target_it->second;
+            const int rank = static_cast<int>(target.rank);
+            std::vector<float> projected(static_cast<std::size_t>(rows) * rank);
+            std::vector<float> delta(static_cast<std::size_t>(rows) * columns);
+            ops::matmul(input, target.a.data(), projected.data(), rows, inner, rank);
+            ops::matmul(projected.data(), target.b.data(), delta.data(), rows, rank, columns);
+            for (std::size_t i = 0; i < delta.size(); ++i) {
+                output[i] += expert_it->second.weight * delta[i];
+            }
+        }
+    }
+
+    void backward_lora(const std::string& target_name, const float* input,
+                       const float* output_gradient, float* input_gradient,
+                       int rows, int inner, int columns) {
+        for (const auto& expert_name : active_experts) {
+            auto expert_it = experts.find(expert_name);
+            if (expert_it == experts.end()) throw Error("active expert is not loaded: " + expert_name);
+            auto target_it = expert_it->second.targets.find(target_name);
+            if (target_it == expert_it->second.targets.end()) continue;
+            if (training_expert != expert_name) continue;
+            auto& target = target_it->second;
+            const int rank = static_cast<int>(target.rank);
+            const float scale = expert_it->second.weight;
+            std::vector<float> projected(static_cast<std::size_t>(rows) * rank, 0.0f);
+            std::vector<float> projected_gradient(static_cast<std::size_t>(rows) * rank, 0.0f);
+            for (int row = 0; row < rows; ++row) {
+                const float* x = input + static_cast<std::size_t>(row) * inner;
+                float* p = projected.data() + static_cast<std::size_t>(row) * rank;
+                for (int i = 0; i < inner; ++i) {
+                    for (int r = 0; r < rank; ++r) {
+                        p[r] += x[i] * target.a[static_cast<std::size_t>(i) * rank + r];
+                    }
+                }
+                const float* dy = output_gradient + static_cast<std::size_t>(row) * columns;
+                float* dp = projected_gradient.data() + static_cast<std::size_t>(row) * rank;
+                for (int r = 0; r < rank; ++r) {
+                    for (int j = 0; j < columns; ++j) {
+                        dp[r] += scale * dy[j] *
+                                 target.b[static_cast<std::size_t>(r) * columns + j];
+                    }
+                }
+                float* dx = input_gradient + static_cast<std::size_t>(row) * inner;
+                for (int i = 0; i < inner; ++i) {
+                    for (int r = 0; r < rank; ++r) {
+                        dx[i] += dp[r] * target.a[static_cast<std::size_t>(i) * rank + r];
+                    }
+                }
+            }
+            for (int i = 0; i < inner; ++i) {
+                for (int r = 0; r < rank; ++r) {
+                    float sum = 0.0f;
+                    for (int row = 0; row < rows; ++row) {
+                        sum += input[static_cast<std::size_t>(row) * inner + i] *
+                               projected_gradient[static_cast<std::size_t>(row) * rank + r];
+                    }
+                    target.grad_a[static_cast<std::size_t>(i) * rank + r] += sum;
+                }
+            }
+            for (int r = 0; r < rank; ++r) {
+                for (int j = 0; j < columns; ++j) {
+                    float sum = 0.0f;
+                    for (int row = 0; row < rows; ++row) {
+                        sum += projected[static_cast<std::size_t>(row) * rank + r] *
+                               output_gradient[static_cast<std::size_t>(row) * columns + j];
+                    }
+                    target.grad_b[static_cast<std::size_t>(r) * columns + j] += scale * sum;
+                }
+            }
+        }
     }
 
     std::size_t add(std::string name, std::vector<std::uint64_t> shape, std::mt19937_64& rng) {
@@ -179,11 +278,11 @@ struct Transformer::Impl {
             add(prefix + "wv.weight", {d, d}, rng);
             add(prefix + "wo.weight", {d, d}, rng);
             add(prefix + "ffn_norm.weight", {d}, rng);
-            add(prefix + "w1.weight", {f, d}, rng);
-            add(prefix + "w2.weight", {d, f}, rng);
+            add(prefix + "w1.weight", {d, f}, rng);
+            add(prefix + "w2.weight", {f, d}, rng);
         }
         add("final_norm.weight", {d}, rng);
-        add("lm_head.weight", {v, d}, rng);
+        add("lm_head.weight", {d, v}, rng);
         wire();
     }
 
@@ -228,9 +327,12 @@ struct Transformer::Impl {
             lc.q.resize(static_cast<std::size_t>(T) * D);
             lc.k.resize(static_cast<std::size_t>(T) * D);
             lc.v.resize(static_cast<std::size_t>(T) * D);
-            ops::matmul(lc.norm1.data(), param(ref.wq).value.data(), lc.q.data(), T, D, D);
-            ops::matmul(lc.norm1.data(), param(ref.wk).value.data(), lc.k.data(), T, D, D);
-            ops::matmul(lc.norm1.data(), param(ref.wv).value.data(), lc.v.data(), T, D, D);
+            matmul_with_experts(lc.norm1.data(), param(ref.wq).value.data(), lc.q.data(), T, D, D,
+                                param(ref.wq).name);
+            matmul_with_experts(lc.norm1.data(), param(ref.wk).value.data(), lc.k.data(), T, D, D,
+                                param(ref.wk).name);
+            matmul_with_experts(lc.norm1.data(), param(ref.wv).value.data(), lc.v.data(), T, D, D,
+                                param(ref.wv).name);
             ops::rope_forward(lc.q.data(), T, H, dh, 0, config.rope_base);
             ops::rope_forward(lc.k.data(), T, H, dh, 0, config.rope_base);
 
@@ -257,7 +359,8 @@ struct Transformer::Impl {
             }
 
             std::vector<float> attn_out(static_cast<std::size_t>(T) * D);
-            ops::matmul(lc.attn.data(), param(ref.wo).value.data(), attn_out.data(), T, D, D);
+            matmul_with_experts(lc.attn.data(), param(ref.wo).value.data(), attn_out.data(), T, D, D,
+                                param(ref.wo).name);
             lc.mid.resize(static_cast<std::size_t>(T) * D);
             for (std::size_t i = 0; i < lc.mid.size(); ++i) lc.mid[i] = x[i] + attn_out[i];
 
@@ -265,11 +368,13 @@ struct Transformer::Impl {
             ops::rmsnorm(lc.mid.data(), param(ref.ffn_norm).value.data(), lc.norm2.data(), T, D,
                          config.rms_eps);
             lc.ffn_pre.resize(static_cast<std::size_t>(T) * F);
-            ops::matmul(lc.norm2.data(), param(ref.w1).value.data(), lc.ffn_pre.data(), T, D, F);
+            matmul_with_experts(lc.norm2.data(), param(ref.w1).value.data(), lc.ffn_pre.data(), T, D, F,
+                                param(ref.w1).name);
             lc.ffn_gelu.resize(static_cast<std::size_t>(T) * F);
             ops::gelu(lc.ffn_pre.data(), lc.ffn_gelu.data(), lc.ffn_gelu.size());
             std::vector<float> mlp_out(static_cast<std::size_t>(T) * D);
-            ops::matmul(lc.ffn_gelu.data(), param(ref.w2).value.data(), mlp_out.data(), T, F, D);
+            matmul_with_experts(lc.ffn_gelu.data(), param(ref.w2).value.data(), mlp_out.data(), T, F, D,
+                                param(ref.w2).name);
             for (std::size_t i = 0; i < x.size(); ++i) x[i] = lc.mid[i] + mlp_out[i];
         }
 
@@ -278,7 +383,8 @@ struct Transformer::Impl {
         ops::rmsnorm(cache.xfinal.data(), param(final_norm).value.data(), cache.norm_final.data(), T, D,
                      config.rms_eps);
         cache.logits.resize(static_cast<std::size_t>(T) * V);
-        ops::matmul(cache.norm_final.data(), param(lm_head).value.data(), cache.logits.data(), T, D, V);
+        matmul_with_experts(cache.norm_final.data(), param(lm_head).value.data(), cache.logits.data(), T, D, V,
+                            param(lm_head).name);
     }
 
     void backward(const std::vector<int>& tokens, const std::vector<float>& dlogits) {
@@ -294,6 +400,8 @@ struct Transformer::Impl {
         std::vector<float> dx(static_cast<std::size_t>(T) * D, 0.0f);
         std::vector<float> dnorm(static_cast<std::size_t>(T) * D);
         ops::matmul_backward_input(dlogits.data(), param(lm_head).value.data(), dnorm.data(), T, D, V);
+        backward_lora(param(lm_head).name, cache.norm_final.data(), dlogits.data(), dnorm.data(),
+                      T, D, V);
         ops::matmul_backward_weight(dlogits.data(), cache.norm_final.data(), param(lm_head).grad.data(), T, D, V);
         ops::rmsnorm_backward_weight(dnorm.data(), cache.xfinal.data(), param(final_norm).grad.data(), T, D,
                                      config.rms_eps);
@@ -313,9 +421,11 @@ struct Transformer::Impl {
             std::vector<float> d_norm2_back(static_cast<std::size_t>(T) * D);
             ops::matmul_backward_weight(dx.data(), lc.ffn_gelu.data(), param(ref.w2).grad.data(), T, F, D);
             ops::matmul_backward_input(dx.data(), param(ref.w2).value.data(), d_gelu.data(), T, F, D);
+            backward_lora(param(ref.w2).name, lc.ffn_gelu.data(), dx.data(), d_gelu.data(), T, F, D);
             ops::gelu_backward(lc.ffn_pre.data(), d_gelu.data(), d_pre.data(), d_pre.size());
             ops::matmul_backward_weight(d_pre.data(), lc.norm2.data(), param(ref.w1).grad.data(), T, D, F);
             ops::matmul_backward_input(d_pre.data(), param(ref.w1).value.data(), d_norm2.data(), T, D, F);
+            backward_lora(param(ref.w1).name, lc.norm2.data(), d_pre.data(), d_norm2.data(), T, D, F);
             ops::rmsnorm_backward_weight(d_norm2.data(), lc.mid.data(), param(ref.ffn_norm).grad.data(), T, D,
                                          config.rms_eps);
             ops::rmsnorm_backward(d_norm2.data(), lc.mid.data(), param(ref.ffn_norm).value.data(),
@@ -329,6 +439,7 @@ struct Transformer::Impl {
             std::vector<float> dv(static_cast<std::size_t>(T) * D, 0.0f);
             ops::matmul_backward_weight(d_mid.data(), lc.attn.data(), param(ref.wo).grad.data(), T, D, D);
             ops::matmul_backward_input(d_mid.data(), param(ref.wo).value.data(), d_attn.data(), T, D, D);
+            backward_lora(param(ref.wo).name, lc.attn.data(), d_mid.data(), d_attn.data(), T, D, D);
 
             std::vector<float> ds(static_cast<std::size_t>(T));
             for (int h = 0; h < H; ++h) {
@@ -377,10 +488,13 @@ struct Transformer::Impl {
             std::vector<float> tmp(static_cast<std::size_t>(T) * D);
             ops::matmul_backward_input(dq.data(), param(ref.wq).value.data(), tmp.data(), T, D, D);
             ops::add_inplace(d_norm1.data(), tmp.data(), tmp.size());
+            backward_lora(param(ref.wq).name, lc.norm1.data(), dq.data(), d_norm1.data(), T, D, D);
             ops::matmul_backward_input(dk.data(), param(ref.wk).value.data(), tmp.data(), T, D, D);
             ops::add_inplace(d_norm1.data(), tmp.data(), tmp.size());
+            backward_lora(param(ref.wk).name, lc.norm1.data(), dk.data(), d_norm1.data(), T, D, D);
             ops::matmul_backward_input(dv.data(), param(ref.wv).value.data(), tmp.data(), T, D, D);
             ops::add_inplace(d_norm1.data(), tmp.data(), tmp.size());
+            backward_lora(param(ref.wv).name, lc.norm1.data(), dv.data(), d_norm1.data(), T, D, D);
 
             ops::rmsnorm_backward_weight(d_norm1.data(), lc.input.data(), param(ref.attn_norm).grad.data(), T, D,
                                          config.rms_eps);
@@ -401,6 +515,21 @@ struct Transformer::Impl {
 
     void zero_grad() {
         for (auto& parameter : params) std::fill(parameter.grad.begin(), parameter.grad.end(), 0.0f);
+        for (auto& [_, expert] : experts) {
+            for (auto& [__, target] : expert.targets) {
+                std::fill(target.grad_a.begin(), target.grad_a.end(), 0.0f);
+                std::fill(target.grad_b.begin(), target.grad_b.end(), 0.0f);
+            }
+        }
+    }
+
+    void ensure_optimizer_state() {
+        for (auto& parameter : params) {
+            const std::size_t size = parameter.value.size();
+            if (parameter.grad.size() != size) parameter.grad.assign(size, 0.0f);
+            if (parameter.m.size() != size) parameter.m.assign(size, 0.0f);
+            if (parameter.v.size() != size) parameter.v.assign(size, 0.0f);
+        }
     }
 
     void update(float learning_rate, int step, float grad_scale, float weight_decay, float grad_clip) {
@@ -435,6 +564,44 @@ struct Transformer::Impl {
                 if (!is_norm && weight_decay > 0.0f) update_value += learning_rate * weight_decay * parameter.value[i];
                 parameter.value[i] -= update_value;
             }
+        }
+    }
+
+    void update_lora(float learning_rate, int step, float weight_decay, float grad_clip) {
+        auto expert_it = experts.find(training_expert);
+        if (expert_it == experts.end()) throw Error("LoRA training adapter is not loaded");
+        double norm_sq = 0.0;
+        for (const auto& [_, target] : expert_it->second.targets) {
+            for (const float grad : target.grad_a) norm_sq += static_cast<double>(grad) * grad;
+            for (const float grad : target.grad_b) norm_sq += static_cast<double>(grad) * grad;
+        }
+        double clip_scale = 1.0;
+        if (grad_clip > 0.0f) {
+            const double norm = std::sqrt(norm_sq);
+            if (norm > grad_clip) clip_scale = grad_clip / norm;
+        }
+        constexpr float beta1 = 0.9f;
+        constexpr float beta2 = 0.999f;
+        constexpr float adam_eps = 1e-8f;
+        const float bias1 = 1.0f - std::pow(beta1, static_cast<float>(step));
+        const float bias2 = 1.0f - std::pow(beta2, static_cast<float>(step));
+        const float scale = static_cast<float>(clip_scale);
+        for (auto& [_, target] : expert_it->second.targets) {
+            auto update_values = [&](std::vector<float>& values, const std::vector<float>& grads,
+                                     std::vector<float>& first, std::vector<float>& second) {
+                for (std::size_t i = 0; i < values.size(); ++i) {
+                    const float grad = grads[i] * scale;
+                    first[i] = beta1 * first[i] + (1.0f - beta1) * grad;
+                    second[i] = beta2 * second[i] + (1.0f - beta2) * grad * grad;
+                    const float m_hat = first[i] / bias1;
+                    const float v_hat = second[i] / bias2;
+                    float update_value = learning_rate * m_hat / (std::sqrt(v_hat) + adam_eps);
+                    if (weight_decay > 0.0f) update_value += learning_rate * weight_decay * values[i];
+                    values[i] -= update_value;
+                }
+            };
+            update_values(target.a, target.grad_a, target.m_a, target.v_a);
+            update_values(target.b, target.grad_b, target.m_b, target.v_b);
         }
     }
 };
@@ -474,8 +641,18 @@ Transformer Transformer::load(const ModelFile& model) {
     for (auto& parameter : transformer.impl_->params) {
         const TensorInfo* tensor = model.find_tensor(parameter.name);
         if (!tensor) throw Error("model is missing tensor: " + parameter.name);
-        if (tensor->shape != parameter.shape) throw Error("tensor shape mismatch: " + parameter.name);
+        const bool legacy_transposed_ffn_shape =
+            parameter.shape.size() == 2 && tensor->shape.size() == 2 &&
+            tensor->shape[0] == parameter.shape[1] && tensor->shape[1] == parameter.shape[0] &&
+            (parameter.name.ends_with(".w1.weight") || parameter.name.ends_with(".w2.weight") ||
+             parameter.name == "lm_head.weight");
+        if (tensor->shape != parameter.shape && !legacy_transposed_ffn_shape) {
+            throw Error("tensor shape mismatch: " + parameter.name);
+        }
         parameter.value = model.tensor_as_f32(parameter.name);
+        std::vector<float>().swap(parameter.grad);
+        std::vector<float>().swap(parameter.m);
+        std::vector<float>().swap(parameter.v);
         bytes += static_cast<std::uint64_t>(parameter.value.size()) * sizeof(float);
     }
     log_info("Model:Load", "loaded transformer weights ({} parameters)", config.parameter_count());
@@ -483,6 +660,168 @@ Transformer Transformer::load(const ModelFile& model) {
               model.tensors().size(), format_bytes(bytes), config.layers, config.heads,
               config.embd / config.heads);
     return transformer;
+}
+
+void Transformer::create_lora_expert(std::string name, std::uint32_t rank, std::uint64_t seed) {
+    if (!impl_) throw Error("transformer is not initialized");
+    if (name.empty() || name.size() >= 48) throw Error("invalid expert name");
+    if (rank == 0) throw Error("LoRA rank must be positive");
+    if (impl_->experts.count(name)) throw Error("expert is already loaded: " + name);
+
+    Impl::LoRAExpert expert;
+    expert.weight = 1.0f;
+    std::mt19937_64 rng(seed);
+    std::normal_distribution<float> init(0.0f, 0.02f);
+    for (const auto& parameter : impl_->params) {
+        const bool linear_weight =
+            parameter.shape.size() == 2 &&
+            (parameter.name.starts_with("layer.") || parameter.name == "lm_head.weight");
+        if (!linear_weight) continue;
+        const std::uint64_t input_width = parameter.shape[0];
+        const std::uint64_t output_width = parameter.shape[1];
+        if (rank > std::min(input_width, output_width)) {
+            throw Error("LoRA rank exceeds a target matrix dimension: " + parameter.name);
+        }
+        Impl::LoRATarget target;
+        target.rank = rank;
+        target.a.resize(static_cast<std::size_t>(input_width * rank));
+        target.b.assign(static_cast<std::size_t>(rank * output_width), 0.0f);
+        for (float& value : target.a) value = init(rng);
+        target.grad_a.assign(target.a.size(), 0.0f);
+        target.grad_b.assign(target.b.size(), 0.0f);
+        target.m_a.assign(target.a.size(), 0.0f);
+        target.v_a.assign(target.a.size(), 0.0f);
+        target.m_b.assign(target.b.size(), 0.0f);
+        target.v_b.assign(target.b.size(), 0.0f);
+        expert.targets.emplace(parameter.name, std::move(target));
+    }
+    if (expert.targets.empty()) throw Error("Core contains no eligible LoRA target matrices");
+    impl_->experts.emplace(name, std::move(expert));
+    impl_->active_experts.clear();
+    impl_->active_experts.push_back(name);
+    impl_->training_expert = std::move(name);
+    log_info("Expert:Create", "{} type=lora rank={} targets={} core=frozen",
+             impl_->training_expert, rank, impl_->experts.at(impl_->training_expert).targets.size());
+}
+
+void Transformer::load_lora_expert(const ModelFile& model, std::string_view name) {
+    if (!impl_) throw Error("transformer is not initialized");
+    const auto existing = impl_->experts.find(std::string(name));
+    if (existing != impl_->experts.end()) {
+        if (std::find(impl_->active_experts.begin(), impl_->active_experts.end(), name) ==
+            impl_->active_experts.end()) {
+            impl_->active_experts.emplace_back(name);
+        }
+        log_info("Expert:Reuse", "{} already loaded", name);
+        return;
+    }
+
+    const auto info = std::find_if(model.experts().begin(), model.experts().end(),
+                                   [&](const ExpertInfo& expert) { return expert.name == name; });
+    if (info == model.experts().end()) throw Error("expert not found: " + std::string(name));
+    if (info->type != static_cast<std::uint32_t>(ExpertType::LoRA)) {
+        throw Error("expert is not a LoRA adapter: " + std::string(name));
+    }
+
+    struct TensorPair {
+        const TensorInfo* a = nullptr;
+        const TensorInfo* b = nullptr;
+    };
+    const std::string prefix = "expert." + std::string(name) + ".";
+    constexpr std::string_view kASuffix = ".lora_a";
+    constexpr std::string_view kBSuffix = ".lora_b";
+    std::unordered_map<std::string, TensorPair> pairs;
+    std::uint64_t parameter_count = 0;
+    for (const auto& tensor : model.tensors()) {
+        if (tensor.name.compare(0, prefix.size(), prefix) != 0) continue;
+        std::string_view suffix;
+        bool is_a = false;
+        if (tensor.name.size() >= kASuffix.size() &&
+            tensor.name.compare(tensor.name.size() - kASuffix.size(), kASuffix.size(), kASuffix) == 0) {
+            suffix = kASuffix;
+            is_a = true;
+        } else if (tensor.name.size() >= kBSuffix.size() &&
+                   tensor.name.compare(tensor.name.size() - kBSuffix.size(), kBSuffix.size(),
+                                       kBSuffix) == 0) {
+            suffix = kBSuffix;
+        } else {
+            throw Error("unrecognized LoRA tensor name: " + tensor.name);
+        }
+        const std::size_t target_start = prefix.size();
+        const std::size_t target_size = tensor.name.size() - target_start - suffix.size();
+        if (target_size == 0) throw Error("LoRA tensor has an empty target name: " + tensor.name);
+        const std::string target_name = tensor.name.substr(target_start, target_size);
+        auto& pair = pairs[target_name];
+        const TensorInfo*& slot = is_a ? pair.a : pair.b;
+        if (slot) throw Error("duplicate LoRA tensor for target: " + target_name);
+        slot = &tensor;
+        if (tensor.element_count() > std::numeric_limits<std::uint64_t>::max() - parameter_count) {
+            throw Error("LoRA parameter count overflows: " + std::string(name));
+        }
+        parameter_count += tensor.element_count();
+    }
+    if (pairs.empty()) throw Error("LoRA expert has no tensors: " + std::string(name));
+    if (info->param_count != parameter_count) {
+        throw Error("LoRA expert parameter count does not match its tensors: " + std::string(name));
+    }
+
+    Impl::LoRAExpert adapter;
+    adapter.weight = info->weight;
+    for (const auto& [target_name, pair] : pairs) {
+        if (!pair.a || !pair.b) throw Error("LoRA target is missing A or B tensor: " + target_name);
+        const auto parameter_it = impl_->index.find(target_name);
+        if (parameter_it == impl_->index.end()) {
+            throw Error("LoRA target does not exist in Core: " + target_name);
+        }
+        const auto& parameter = impl_->param(parameter_it->second);
+        if (parameter.shape.size() != 2 || pair.a->shape.size() != 2 || pair.b->shape.size() != 2) {
+            throw Error("LoRA tensors and target must be rank-2: " + target_name);
+        }
+        const std::uint64_t rank = info->rank;
+        if (pair.a->shape[0] != parameter.shape[0] || pair.a->shape[1] != rank ||
+            pair.b->shape[0] != rank || pair.b->shape[1] != parameter.shape[1]) {
+            throw Error("LoRA tensor shape does not match target/rank: " + target_name);
+        }
+        Impl::LoRATarget target;
+        target.rank = info->rank;
+        target.a = model.tensor_as_f32(pair.a->name);
+        target.b = model.tensor_as_f32(pair.b->name);
+        adapter.targets.emplace(target_name, std::move(target));
+    }
+    impl_->experts.emplace(std::string(name), std::move(adapter));
+    impl_->active_experts.emplace_back(name);
+    log_info("Expert:Load", "{} type=lora rank={} params={} bytes={}", name, info->rank,
+             parameter_count, format_bytes(parameter_count * sizeof(float)));
+}
+
+void Transformer::set_active_experts(const std::vector<std::string>& names) {
+    if (!impl_) throw Error("transformer is not initialized");
+    std::vector<std::string> active;
+    for (const auto& name : names) {
+        if (!impl_->experts.count(name)) throw Error("expert is not loaded: " + name);
+        if (std::find(active.begin(), active.end(), name) == active.end()) active.push_back(name);
+    }
+    impl_->active_experts = std::move(active);
+}
+
+void Transformer::unload_lora_expert(std::string_view name) {
+    if (!impl_) return;
+    const std::string key(name);
+    impl_->active_experts.erase(
+        std::remove(impl_->active_experts.begin(), impl_->active_experts.end(), key),
+        impl_->active_experts.end());
+    const std::size_t removed = impl_->experts.erase(key);
+    if (impl_->training_expert == key) impl_->training_expert.clear();
+    if (removed) log_info("Expert:Unload", "{} reason=explicit", name);
+}
+
+std::vector<std::string> Transformer::loaded_experts() const {
+    std::vector<std::string> names;
+    if (!impl_) return names;
+    names.reserve(impl_->experts.size());
+    for (const auto& [name, _] : impl_->experts) names.push_back(name);
+    std::sort(names.begin(), names.end());
+    return names;
 }
 
 void Transformer::write(ModelWriter& writer) const {
@@ -501,6 +840,34 @@ void Transformer::write(ModelWriter& writer) const {
         writer.add_tensor(parameter.name, DType::F32, parameter.shape, parameter.value.data(),
                           static_cast<std::uint64_t>(parameter.value.size()) * sizeof(float));
     }
+    std::vector<std::string> expert_names;
+    expert_names.reserve(impl_->experts.size());
+    for (const auto& [expert_name, _] : impl_->experts) expert_names.push_back(expert_name);
+    std::sort(expert_names.begin(), expert_names.end());
+    for (const auto& expert_name : expert_names) {
+        const auto& expert = impl_->experts.at(expert_name);
+        std::uint64_t parameter_count = 0;
+        std::vector<std::string> target_names;
+        target_names.reserve(expert.targets.size());
+        for (const auto& [target_name, _] : expert.targets) target_names.push_back(target_name);
+        std::sort(target_names.begin(), target_names.end());
+        for (const auto& target_name : target_names) {
+            const auto& target = expert.targets.at(target_name);
+            const std::string prefix = "expert." + expert_name + "." + target_name;
+            const std::vector<std::uint64_t> a_shape = {
+                impl_->by_name(target_name).shape[0], target.rank};
+            const std::vector<std::uint64_t> b_shape = {
+                target.rank, impl_->by_name(target_name).shape[1]};
+            writer.add_tensor(prefix + ".lora_a", DType::F32, a_shape, target.a.data(),
+                              static_cast<std::uint64_t>(target.a.size()) * sizeof(float));
+            writer.add_tensor(prefix + ".lora_b", DType::F32, b_shape, target.b.data(),
+                              static_cast<std::uint64_t>(target.b.size()) * sizeof(float));
+            parameter_count += target.a.size() + target.b.size();
+        }
+        writer.add_expert(ExpertInfo{expert_name, static_cast<std::uint32_t>(ExpertType::LoRA),
+                                     expert.targets.empty() ? 0u : expert.targets.begin()->second.rank,
+                                     0, parameter_count, expert.weight});
+    }
 }
 
 std::vector<float> Transformer::logits(const std::vector<int>& tokens) {
@@ -518,46 +885,70 @@ std::vector<float> Transformer::all_logits(const std::vector<int>& tokens) {
 
 float Transformer::train_batch(const std::vector<std::vector<int>>& sequences, float learning_rate,
                                int step, float grad_clip, float weight_decay) {
+    if (!impl_->active_experts.empty() && impl_->training_expert.empty()) {
+        throw Error("cannot train Core while LoRA experts are active");
+    }
+    if (!impl_->training_expert.empty() &&
+        std::find(impl_->active_experts.begin(), impl_->active_experts.end(),
+                  impl_->training_expert) == impl_->active_experts.end()) {
+        throw Error("LoRA training expert must be active");
+    }
     if (sequences.empty()) throw Error("empty training batch");
     if (learning_rate <= 0.0f) throw Error("learning rate must be positive");
-    impl_->zero_grad();
-    double loss_sum = 0.0;
-    int used = 0;
-    const int V = static_cast<int>(impl_->config.vocab);
+    std::size_t total_targets = 0;
     for (const auto& sequence : sequences) {
         if (sequence.size() < 2) continue;
         if (sequence.size() > impl_->config.context) throw Error("training sequence exceeds context size");
+        total_targets += sequence.size() - 1;
+    }
+    if (total_targets == 0) throw Error("training batch contains no usable sequence");
+
+    impl_->ensure_optimizer_state();
+    impl_->zero_grad();
+    double loss_sum = 0.0;
+    std::size_t used_targets = 0;
+    const int V = static_cast<int>(impl_->config.vocab);
+    for (const auto& sequence : sequences) {
+        if (sequence.size() < 2) continue;
         impl_->forward(sequence);
         std::vector<float> dlogits(sequence.size() * static_cast<std::size_t>(V), 0.0f);
-        const float loss = ops::softmax_cross_entropy(
-            impl_->cache.logits.data(), static_cast<int>(sequence.size()) - 1, V, sequence.data() + 1,
-            dlogits.data());
+        const int rows = static_cast<int>(sequence.size()) - 1;
+        const float loss = ops::softmax_cross_entropy(impl_->cache.logits.data(), rows, V,
+                                                      sequence.data() + 1, dlogits.data());
+        const float sequence_scale = static_cast<float>(rows) / static_cast<float>(total_targets);
+        for (std::size_t i = 0; i < static_cast<std::size_t>(rows) * V; ++i) {
+            dlogits[i] *= sequence_scale;
+        }
         impl_->backward(sequence, dlogits);
-        loss_sum += loss;
-        ++used;
+        loss_sum += static_cast<double>(loss) * rows;
+        used_targets += static_cast<std::size_t>(rows);
     }
-    if (used == 0) throw Error("training batch contains no usable sequence");
-    impl_->update(learning_rate, step, 1.0f / static_cast<float>(used), weight_decay, grad_clip);
-    return static_cast<float>(loss_sum / used);
+    if (impl_->training_expert.empty()) {
+        impl_->update(learning_rate, step, 1.0f, weight_decay, grad_clip);
+    } else {
+        impl_->update_lora(learning_rate, step, weight_decay, grad_clip);
+    }
+    return static_cast<float>(loss_sum / static_cast<double>(used_targets));
 }
 
 float Transformer::evaluate(const std::vector<std::vector<int>>& sequences) {
     if (sequences.empty()) throw Error("empty evaluation set");
     double loss_sum = 0.0;
-    int used = 0;
+    std::size_t target_count = 0;
     const int V = static_cast<int>(impl_->config.vocab);
     for (const auto& sequence : sequences) {
         if (sequence.size() < 2) continue;
         if (sequence.size() > impl_->config.context) throw Error("evaluation sequence exceeds context size");
         impl_->forward(sequence);
         std::vector<float> dlogits(sequence.size() * static_cast<std::size_t>(V), 0.0f);
-        loss_sum += ops::softmax_cross_entropy(impl_->cache.logits.data(),
-                                               static_cast<int>(sequence.size()) - 1, V,
-                                               sequence.data() + 1, dlogits.data());
-        ++used;
+        const int rows = static_cast<int>(sequence.size()) - 1;
+        loss_sum += static_cast<double>(ops::softmax_cross_entropy(
+                          impl_->cache.logits.data(), rows, V, sequence.data() + 1, dlogits.data())) *
+                    rows;
+        target_count += static_cast<std::size_t>(rows);
     }
-    if (used == 0) throw Error("evaluation set contains no usable sequence");
-    return static_cast<float>(loss_sum / used);
+    if (target_count == 0) throw Error("evaluation set contains no usable sequence");
+    return static_cast<float>(loss_sum / static_cast<double>(target_count));
 }
 
 void Transformer::zero_grad() { impl_->zero_grad(); }

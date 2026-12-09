@@ -258,7 +258,7 @@ int          cls_trainer_save(cls_trainer* trainer, const char* path,
 | `embd`, `heads`, `layers`, `ffn` | transformer shape |
 | `epochs`, `batch` | optimization schedule |
 | `learning_rate`, `weight_decay`, `grad_clip` | optimizer settings |
-| `eval_split` | held-out tail fraction, `0.0` … `0.5` |
+| `eval_split` | held-out file fraction, `0.0` … `0.5`; requires at least two files |
 | `seed` | initialization and shuffling seed |
 | `min_frequency` | minimum BPE merge frequency |
 | `stride` | window stride; `0` means half the context |

@@ -2,6 +2,7 @@
 #include "cls/cls3.hpp"
 #include "cls/gpu.hpp"
 #include "cls/log.hpp"
+#include "cls/router.hpp"
 #include "cls/runtime.hpp"
 #include "cls/sampler.hpp"
 #include "cls/transformer.hpp"
@@ -17,10 +18,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
-#include <optional>
 #include <random>
 #include <set>
 #include <string>
@@ -94,7 +95,8 @@ bool is_value_flag(const std::string& name) {
         "--vocab", "--context", "--embd", "--heads", "--layers", "--ffn", "--epochs", "--batch",
         "--lr", "--weight-decay", "--grad-clip", "--eval-split", "--min-frequency",
         "--checkpoint-dir", "--checkpoint-every", "--resume", "--stride", "--name", "--text", "--ids",
-        "--prefill", "--decode", "--chat-format",
+        "--prefill", "--decode", "--chat-format", "--expert", "--ram-budget", "--system",
+        "--adapter", "--rank",
     };
     return kValues.count(name) != 0;
 }
@@ -103,7 +105,7 @@ bool is_bool_flag(const std::string& name) {
     static const std::set<std::string> kFlags = {
         "--debug", "--trace", "--quiet", "--json-logs", "--help", "--version", "--json",
         "--stream", "--no-stream", "--ids-only", "--print-config", "--full", "--raw", "--gpu-test",
-        "--chat", "--no-chat", "-h",
+        "--chat", "--no-chat", "--freeze-core", "-h",
     };
     return kFlags.count(name) != 0;
 }
@@ -167,6 +169,33 @@ std::uint64_t u64_arg(const ParsedArgs& args, const std::string& name, std::uint
     const auto it = args.values.find(name);
     if (it == args.values.end()) return fallback;
     return parse_u64(it->second, name);
+}
+
+std::uint64_t byte_size_arg(const ParsedArgs& args, const std::string& name,
+                            std::uint64_t fallback) {
+    const auto it = args.values.find(name);
+    if (it == args.values.end()) return fallback;
+    const std::string value = to_lower(trim(it->second));
+    std::size_t suffix_at = 0;
+    while (suffix_at < value.size() &&
+           (value[suffix_at] >= '0' && value[suffix_at] <= '9')) {
+        ++suffix_at;
+    }
+    if (suffix_at == 0) throw Error("invalid byte size for " + name);
+    const std::uint64_t amount = parse_u64(std::string_view(value).substr(0, suffix_at), name);
+    const std::string suffix = value.substr(suffix_at);
+    std::uint64_t multiplier = 1;
+    if (suffix.empty() || suffix == "b") multiplier = 1;
+    else if (suffix == "kb") multiplier = 1'000ull;
+    else if (suffix == "kib") multiplier = 1'024ull;
+    else if (suffix == "mb") multiplier = 1'000'000ull;
+    else if (suffix == "mib") multiplier = 1'048'576ull;
+    else if (suffix == "gb") multiplier = 1'000'000'000ull;
+    else if (suffix == "gib") multiplier = 1'073'741'824ull;
+    else throw Error("unsupported byte-size suffix for " + name + ": " + suffix);
+    std::uint64_t bytes = 0;
+    if (!checked_mul(amount, multiplier, bytes)) throw Error("byte size overflows for " + name);
+    return bytes;
 }
 
 void apply_global_options(const ParsedArgs& args) {
@@ -273,6 +302,43 @@ DatasetText read_dataset(const fs::path& path) {
     return dataset;
 }
 
+struct DatasetFileSplit {
+    std::vector<fs::path> train;
+    std::vector<fs::path> eval;
+};
+
+DatasetFileSplit split_dataset_files(const std::vector<fs::path>& files, float eval_split,
+                                    std::uint64_t seed) {
+    DatasetFileSplit split;
+    if (files.size() < 2 || eval_split <= 0.0f) {
+        split.train = files;
+        return split;
+    }
+    std::vector<std::size_t> order(files.size());
+    for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::mt19937_64 rng(seed ^ 0x6a09e667f3bcc909ull);
+    std::shuffle(order.begin(), order.end(), rng);
+    const std::size_t eval_count = std::min(
+        files.size() - 1,
+        std::max<std::size_t>(1, static_cast<std::size_t>(files.size() * eval_split)));
+    std::vector<bool> is_eval(files.size(), false);
+    for (std::size_t i = 0; i < eval_count; ++i) is_eval[order[i]] = true;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        (is_eval[i] ? split.eval : split.train).push_back(files[i]);
+    }
+    return split;
+}
+
+std::string join_dataset_files(const std::vector<fs::path>& files) {
+    std::string text;
+    for (const auto& file : files) {
+        const std::string part = read_text_file(file);
+        text += part;
+        if (!part.empty() && part.back() != '\n') text += '\n';
+    }
+    return text;
+}
+
 std::vector<std::vector<int>> build_windows(const std::vector<int>& ids, std::size_t context,
                                             std::size_t stride) {
     std::vector<std::vector<int>> windows;
@@ -286,6 +352,23 @@ std::vector<std::vector<int>> build_windows(const std::vector<int>& ids, std::si
                                  ids.begin() + static_cast<std::ptrdiff_t>(end));
         }
         if (end == ids.size()) break;
+    }
+    return windows;
+}
+
+std::vector<std::vector<int>> build_file_windows(const std::vector<fs::path>& files,
+                                                 const BpeTokenizer& tokenizer,
+                                                 std::size_t context, std::size_t stride) {
+    std::vector<std::vector<int>> windows;
+    for (const auto& file : files) {
+        std::vector<int> ids;
+        ids.push_back(static_cast<int>(BpeTokenizer::kBosId));
+        const auto encoded = to_int_ids(tokenizer.encode(read_text_file(file)));
+        ids.insert(ids.end(), encoded.begin(), encoded.end());
+        ids.push_back(static_cast<int>(BpeTokenizer::kEosId));
+        auto file_windows = build_windows(ids, context, stride);
+        windows.insert(windows.end(), std::make_move_iterator(file_windows.begin()),
+                       std::make_move_iterator(file_windows.end()));
     }
     return windows;
 }
@@ -307,26 +390,42 @@ std::vector<std::string> split_examples(std::string_view text) {
     return examples;
 }
 
+std::vector<std::string> read_chat_examples(const std::vector<fs::path>& files) {
+    std::vector<std::string> examples;
+    for (const auto& file : files) {
+        auto file_examples = split_examples(read_text_file(file));
+        for (auto& example : file_examples) {
+            const auto separator = example.find('\n');
+            if (separator == std::string::npos ||
+                example.compare(0, 6, "User: ") != 0 ||
+                example.compare(separator + 1, 11, "Assistant: ") != 0) {
+                throw Error("invalid chat example in " + path_to_utf8(file) +
+                            " (expected one User:/Assistant: pair per paragraph)");
+            }
+            examples.push_back(std::move(example));
+        }
+    }
+    return examples;
+}
+
 // Chat data is trained one example at a time so every turn gets a BOS/EOS
 // boundary instead of being mixed into arbitrary context windows.
-std::vector<std::vector<int>> build_example_windows(const std::vector<fs::path>& files,
+std::vector<std::vector<int>> build_example_windows(const std::vector<std::string>& examples,
                                                     const BpeTokenizer& tokenizer,
                                                     std::size_t context) {
     std::vector<std::vector<int>> windows;
-    for (const auto& file : files) {
-        for (const auto& example : split_examples(read_text_file(file))) {
-            std::vector<int> ids;
-            ids.push_back(static_cast<int>(BpeTokenizer::kBosId));
-            const auto encoded = to_int_ids(tokenizer.encode(example));
-            ids.insert(ids.end(), encoded.begin(), encoded.end());
-            ids.push_back(static_cast<int>(BpeTokenizer::kEosId));
-            if (ids.size() < 2) continue;
-            if (ids.size() <= context) {
-                windows.push_back(std::move(ids));
-            } else {
-                const auto chunks = build_windows(ids, context, std::max<std::size_t>(1, context / 2));
-                windows.insert(windows.end(), chunks.begin(), chunks.end());
-            }
+    for (const auto& example : examples) {
+        std::vector<int> ids;
+        ids.push_back(static_cast<int>(BpeTokenizer::kBosId));
+        const auto encoded = to_int_ids(tokenizer.encode(example));
+        ids.insert(ids.end(), encoded.begin(), encoded.end());
+        ids.push_back(static_cast<int>(BpeTokenizer::kEosId));
+        if (ids.size() < 2) continue;
+        if (ids.size() <= context) {
+            windows.push_back(std::move(ids));
+        } else {
+            const auto chunks = build_windows(ids, context, std::max<std::size_t>(1, context / 2));
+            windows.insert(windows.end(), chunks.begin(), chunks.end());
         }
     }
     return windows;
@@ -434,8 +533,12 @@ Global options:
 Examples:
   cls run model.cls --prompt "Once upon a time" --max-tokens 128
   cls run model.cls --prompt "Hello" --chat
+  cls run model.cls --prompt "What is 12 times 8?" --expert mathematics
+  cls run model.cls --prompt "What is 12 times 8?" --expert auto --ram-budget 256MB
+  cls run model.cls --prompt "Hello" --chat --system "Answer in concise English."
   cls train .\data --output model.cls --vocab 4096 --context 256 --embd 256 --layers 4
   cls train .\chat --resume model-base.cls --output model.cls --chat-format user-assistant --lr 0.00005
+  cls train .\TrainingSet\Core\Mathematics --resume model-base.cls --output model-math.cls --expert mathematics --adapter lora --rank 8 --freeze-core
   cls inspect model.cls --json
   cls bench model.cls --prefill 128 --decode 64
   cls bench model.cls --backend gpu --json
@@ -646,18 +749,71 @@ int command_run(const ParsedArgs& args) {
     const auto chat_format = metadata.find("chat.format");
     const bool model_chat = chat_format != metadata.end() && chat_format->second == "user-assistant";
     const bool chat = args.flag("--no-chat") ? false : (args.flag("--chat") || model_chat);
+    const std::string expert_name = args.get("--expert");
+    const bool auto_route = expert_name == "auto";
+    std::string active_expert;
+    const std::uint64_t ram_budget = byte_size_arg(args, "--ram-budget", 0);
+    const auto activate_expert = [&](std::string_view name) {
+        const auto info = std::find_if(loaded.file.experts().begin(), loaded.file.experts().end(),
+                                       [&](const ExpertInfo& expert) { return expert.name == name; });
+        if (info == loaded.file.experts().end()) throw Error("expert not found: " + std::string(name));
+        const std::uint64_t core_bytes = loaded.model.config().parameter_count() * sizeof(float);
+        if (info->param_count > (std::numeric_limits<std::uint64_t>::max() - core_bytes) / sizeof(float)) {
+            throw Error("expert memory estimate overflows");
+        }
+        const std::uint64_t required_bytes = core_bytes + info->param_count * sizeof(float);
+        if (ram_budget > 0 && required_bytes > ram_budget) {
+            throw Error("Core and selected expert weights require at least " +
+                        std::to_string(required_bytes) + " bytes, exceeding --ram-budget " +
+                        std::to_string(ram_budget));
+        }
+        loaded.model.load_lora_expert(loaded.file, name);
+    };
+    if (!expert_name.empty() && expert_name != "none" && expert_name != "auto") {
+        activate_expert(expert_name);
+        active_expert = expert_name;
+    }
+    const auto route_for_turn = [&](std::string_view turn) {
+        if (!auto_route) return;
+        const auto selected = route_domain(turn);
+        log_info("Router:Classify", "domain={} source=rules",
+                 selected ? *selected : "chat_or_core");
+        const std::string wanted = selected.value_or("");
+        if (wanted == active_expert) return;
+        if (!active_expert.empty()) {
+            loaded.model.unload_lora_expert(active_expert);
+            active_expert.clear();
+        }
+        if (wanted.empty()) return;
+        try {
+            activate_expert(wanted);
+            active_expert = wanted;
+        } catch (const Error& error) {
+            log_warn("Session:Fallback", "expert={} reason={} using=core", wanted, error.what());
+        }
+    };
     const BackendKind backend = Runtime::get().resolve_backend(args.get("--backend", "auto"));
     const std::uint32_t model_context = loaded.model.config().context;
     const std::uint32_t requested_context = u32_arg(args, "--ctx", 0);
     const int context_limit = static_cast<int>(requested_context == 0
                                                    ? model_context
                                                    : std::min(requested_context, model_context));
+    const std::string system_prompt = args.get("--system");
+    if (!system_prompt.empty() && !chat) {
+        throw Error("--system requires chat mode; use --chat or a chat-enabled model");
+    }
+    std::vector<int> system_ids;
+    if (!system_prompt.empty()) {
+        system_ids = to_int_ids(loaded.tokenizer.encode("System: " + system_prompt + "\n"));
+    }
     if (requested_context > model_context) {
         log_warn("Core:Session", "requested context {} exceeds the model limit {}; using {}",
                  requested_context, model_context, model_context);
     }
-    log_info("Core:Session", "context={} backend={} mode={}", context_limit, backend_name(backend),
-             chat ? "chat" : "raw");
+    log_info("Core:Session", "context={} backend={} mode={} expert_policy={} ram_budget={}",
+             context_limit, backend_name(backend), chat ? "chat" : "raw",
+             expert_name.empty() ? "none" : expert_name,
+             ram_budget == 0 ? "unlimited" : format_bytes(ram_budget));
     if (backend == BackendKind::Gpu) {
         log_warn("GPU:Backend", "GPU layer offload is not enabled in this build; running on CPU");
     }
@@ -673,13 +829,20 @@ int command_run(const ParsedArgs& args) {
     const bool stream = !args.flag("--no-stream");
 
     if (args.values.count("--prompt")) {
+        route_for_turn(args.get("--prompt"));
         std::vector<int> history;
         history.push_back(static_cast<int>(BpeTokenizer::kBosId));
+        history.insert(history.end(), system_ids.begin(), system_ids.end());
         const std::string prompt = chat ? ("User: " + args.get("--prompt") + "\nAssistant: ")
                                         : args.get("--prompt");
         const auto prompt_ids = to_int_ids(loaded.tokenizer.encode(prompt));
         history.insert(history.end(), prompt_ids.begin(), prompt_ids.end());
-        const GenerateStats stats = generate(loaded, history, max_tokens, context_limit, sampler_config,
+        if (chat && static_cast<int>(history.size()) >= context_limit) {
+            throw Error("system prompt and user turn leave no room for generation in the context");
+        }
+        const int generation_limit =
+            chat ? std::min(max_tokens, context_limit - static_cast<int>(history.size())) : max_tokens;
+        const GenerateStats stats = generate(loaded, history, generation_limit, context_limit, sampler_config,
                                              stream, chat ? "\nUser:" : "");
         std::printf("\n");
         log_info("Session:Generate", "generated={} time={} tok/s={:.2f}{}", stats.tokens,
@@ -692,8 +855,13 @@ int command_run(const ParsedArgs& args) {
     std::printf("CLS %s | model=%s | vocab=%u context=%u | mode=%s\n", kVersion, path_to_utf8(path).c_str(),
                 loaded.model.config().vocab, loaded.model.config().context, chat ? "chat" : "raw");
     std::printf("Type /help for commands, /exit to quit.\n");
-    std::vector<int> history;
-    history.push_back(static_cast<int>(BpeTokenizer::kBosId));
+    const std::vector<int> conversation_prefix = [&] {
+        std::vector<int> prefix{static_cast<int>(BpeTokenizer::kBosId)};
+        prefix.insert(prefix.end(), system_ids.begin(), system_ids.end());
+        return prefix;
+    }();
+    std::vector<std::vector<int>> completed_turns;
+    std::vector<int> history = conversation_prefix;
     std::string line;
     while (true) {
         if (interactive) {
@@ -707,7 +875,8 @@ int command_run(const ParsedArgs& args) {
             continue;
         }
         if (line == "/reset") {
-            history.assign(1, static_cast<int>(BpeTokenizer::kBosId));
+            completed_turns.clear();
+            history = conversation_prefix;
             log_info("Session:Reset", "context cleared");
             continue;
         }
@@ -716,14 +885,44 @@ int command_run(const ParsedArgs& args) {
             continue;
         }
         if (line.empty()) continue;
+        route_for_turn(line);
         std::string prompt = line;
-        if (chat) {
-            prompt = (history.size() > 1 ? "\nUser: " : "User: ") + line + "\nAssistant: ";
-        }
+        if (chat) prompt = "User: " + line + "\nAssistant: ";
         const auto prompt_ids = to_int_ids(loaded.tokenizer.encode(prompt));
+        if (chat) {
+            std::size_t existing_tokens = conversation_prefix.size() + prompt_ids.size();
+            for (const auto& turn : completed_turns) existing_tokens += turn.size();
+            while (existing_tokens + 1 > static_cast<std::size_t>(context_limit) &&
+                   !completed_turns.empty()) {
+                existing_tokens -= completed_turns.front().size();
+                completed_turns.erase(completed_turns.begin());
+                log_info("Chat:Context", "dropped oldest complete turn to fit context");
+            }
+            if (existing_tokens + 1 > static_cast<std::size_t>(context_limit)) {
+                throw Error("system prompt and user turn exceed the model context");
+            }
+            history = conversation_prefix;
+            for (const auto& turn : completed_turns) {
+                history.insert(history.end(), turn.begin(), turn.end());
+            }
+        }
+        const std::size_t prompt_start = history.size();
         history.insert(history.end(), prompt_ids.begin(), prompt_ids.end());
-        const GenerateStats stats = generate(loaded, history, max_tokens, context_limit, sampler_config,
+        const int generation_limit =
+            chat ? std::min(max_tokens, context_limit - static_cast<int>(history.size())) : max_tokens;
+        const GenerateStats stats = generate(loaded, history, generation_limit, context_limit, sampler_config,
                                              stream, chat ? "\nUser:" : "");
+        if (chat) {
+            std::vector<int> turn(prompt_ids);
+            if (history.size() > prompt_start + prompt_ids.size()) {
+                turn.insert(turn.end(),
+                            history.begin() + static_cast<std::ptrdiff_t>(prompt_start + prompt_ids.size()),
+                            history.end());
+            }
+            const auto newline_ids = to_int_ids(loaded.tokenizer.encode("\n"));
+            turn.insert(turn.end(), newline_ids.begin(), newline_ids.end());
+            completed_turns.push_back(std::move(turn));
+        }
         std::printf("\n");
         log_info("Session:Generate", "generated={} time={} tok/s={:.2f}", stats.tokens,
                  format_duration(stats.seconds), stats.tokens_per_second);
@@ -735,6 +934,32 @@ int command_train(const ParsedArgs& args) {
     if (args.positional.size() < 2) throw Error("usage: cls train <dataset> --output <model.cls>");
     const fs::path dataset_path = path_from_utf8(args.positional[1]);
     const fs::path output_path = path_from_utf8(args.require("--output"));
+    const bool expert_training = args.values.count("--expert") != 0;
+    const std::string expert_name = args.get("--expert");
+    if (expert_training) {
+        if (expert_name.empty() || expert_name == "auto" || expert_name == "none") {
+            throw Error("expert training requires a concrete --expert name");
+        }
+        if (!args.values.count("--resume")) throw Error("expert training requires --resume <core-model.cls>");
+        if (args.get("--adapter") != "lora") throw Error("expert training requires --adapter lora");
+        if (!args.flag("--freeze-core")) throw Error("expert training requires --freeze-core");
+        if (args.values.count("--chat-format")) {
+            throw Error("expert training uses plain domain text; --chat-format is not supported");
+        }
+    } else {
+        if (args.values.count("--adapter") && args.get("--adapter") != "lora") {
+            throw Error("unsupported adapter type (this build supports lora)");
+        }
+        if (args.values.count("--adapter") || args.values.count("--rank") ||
+            args.flag("--freeze-core")) {
+            throw Error("--adapter, --rank and --freeze-core require --expert");
+        }
+    }
+    const std::uint32_t expert_rank =
+        expert_training ? std::max<std::uint32_t>(1, u32_arg(args, "--rank", 8)) : 0;
+    if (expert_training && args.values.count("--rank") && u32_arg(args, "--rank", 8) == 0) {
+        throw Error("--rank must be positive");
+    }
 
     std::unique_ptr<LoadedModel> resume;
     TransformerConfig config;
@@ -766,11 +991,54 @@ int command_train(const ParsedArgs& args) {
 
     DatasetText dataset = read_dataset(dataset_path);
     if (dataset.text.empty()) throw Error("dataset is empty");
+    const float eval_split = std::min(0.5f, std::max(0.0f, float_arg(args, "--eval-split", 0.05f)));
+    const std::uint64_t seed = u64_arg(args, "--seed", 42);
+    const bool chat_training = args.values.count("--chat-format") != 0;
+    const DatasetFileSplit file_split =
+        split_dataset_files(dataset.files, chat_training ? 0.0f : eval_split, seed);
+    std::vector<std::string> chat_train_examples;
+    std::vector<std::string> chat_eval_examples;
+    if (chat_training) {
+        auto examples = read_chat_examples(dataset.files);
+        if (examples.empty()) throw Error("chat dataset has no examples");
+        if (eval_split > 0.0f && examples.size() > 1) {
+            std::vector<std::size_t> order(examples.size());
+            for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+            std::mt19937_64 split_rng(seed ^ 0x9e3779b97f4a7c15ull);
+            std::shuffle(order.begin(), order.end(), split_rng);
+            const std::size_t eval_count = std::min(
+                examples.size() - 1,
+                std::max<std::size_t>(1, static_cast<std::size_t>(examples.size() * eval_split)));
+            std::vector<bool> is_eval(examples.size(), false);
+            for (std::size_t i = 0; i < eval_count; ++i) is_eval[order[i]] = true;
+            for (std::size_t i = 0; i < examples.size(); ++i) {
+                (is_eval[i] ? chat_eval_examples : chat_train_examples).push_back(std::move(examples[i]));
+            }
+        } else {
+            chat_train_examples = std::move(examples);
+            if (eval_split > 0.0f) {
+                log_warn("Train:Data", "chat evaluation requires at least two examples; eval is disabled");
+            }
+        }
+    }
+    if (!chat_training && eval_split > 0.0f && dataset.files.size() < 2) {
+        log_warn("Train:Data", "file-level evaluation requires at least two files; eval is disabled");
+    }
 
     if (!resume) {
         const auto tokenizer_begin = std::chrono::steady_clock::now();
         log_info("Tokenizer:Train", "learning byte-level BPE (target vocab={})", config.vocab);
-        tokenizer = BpeTokenizer::train(dataset.text, config.vocab, u32_arg(args, "--min-frequency", 2));
+        std::string tokenizer_corpus;
+        if (chat_training) {
+            for (const auto& example : chat_train_examples) {
+                tokenizer_corpus += example;
+                tokenizer_corpus += "\n\n";
+            }
+        } else {
+            tokenizer_corpus = join_dataset_files(file_split.train);
+        }
+        tokenizer = BpeTokenizer::train(tokenizer_corpus, config.vocab,
+                                        u32_arg(args, "--min-frequency", 2));
         config.vocab = tokenizer.vocab_size();
         config.validate();
         log_info("Tokenizer:Train", "vocab={} merges={} time={}", tokenizer.vocab_size(), tokenizer.merges(),
@@ -788,42 +1056,37 @@ int command_train(const ParsedArgs& args) {
     }
     log_info("Train:Data", "tokens={}", all_ids.size());
 
-    const float eval_split = std::min(0.5f, std::max(0.0f, float_arg(args, "--eval-split", 0.05f)));
     std::vector<std::vector<int>> train_windows;
     std::vector<std::vector<int>> eval_windows;
-    if (args.values.count("--chat-format")) {
-        auto examples = build_example_windows(dataset.files, tokenizer, config.context);
-        if (examples.empty()) throw Error("chat dataset has no examples");
-        if (eval_split > 0.0f && examples.size() > 20) {
-            std::mt19937_64 split_rng(u64_arg(args, "--seed", 42) ^ 0x9e3779b97f4a7c15ull);
-            std::shuffle(examples.begin(), examples.end(), split_rng);
-            const std::size_t eval_count =
-                std::max<std::size_t>(1, static_cast<std::size_t>(examples.size() * eval_split));
-            const std::size_t split_at = examples.size() - eval_count;
-            train_windows.assign(examples.begin(), examples.begin() + static_cast<std::ptrdiff_t>(split_at));
-            eval_windows.assign(examples.begin() + static_cast<std::ptrdiff_t>(split_at), examples.end());
-        } else {
-            train_windows = std::move(examples);
-        }
-        log_info("Train:Data", "chat examples={} train={} eval={}", train_windows.size() + eval_windows.size(),
-                 train_windows.size(), eval_windows.size());
+    if (chat_training) {
+        train_windows = build_example_windows(chat_train_examples, tokenizer, config.context);
+        eval_windows = build_example_windows(chat_eval_examples, tokenizer, config.context);
+        log_info("Train:Data", "chat examples={} train={} eval={}",
+                 chat_train_examples.size() + chat_eval_examples.size(),
+                 chat_train_examples.size(), chat_eval_examples.size());
     } else {
-        std::vector<int> train_ids = all_ids;
-        std::vector<int> eval_ids;
-        if (eval_split > 0.0f && all_ids.size() > 32) {
-            const std::size_t eval_count = static_cast<std::size_t>(all_ids.size() * eval_split);
-            const std::size_t split_at = all_ids.size() - eval_count;
-            train_ids.assign(all_ids.begin(), all_ids.begin() + static_cast<std::ptrdiff_t>(split_at));
-            eval_ids.assign(all_ids.begin() + static_cast<std::ptrdiff_t>(split_at), all_ids.end());
-        }
+        log_info("Train:Data", "files train={} eval={}", file_split.train.size(), file_split.eval.size());
 
         const std::size_t context = config.context;
         const std::size_t stride = std::max<std::size_t>(
             1, u32_arg(args, "--stride", static_cast<std::uint32_t>(std::max<std::size_t>(1, context / 2))));
-        train_windows = build_windows(train_ids, context, stride);
-        eval_windows = build_windows(eval_ids, context, context);
+        train_windows = build_file_windows(file_split.train, tokenizer, context, stride);
+        eval_windows = build_file_windows(file_split.eval, tokenizer, context, context);
     }
     if (train_windows.empty()) throw Error("dataset is too small to build a training window");
+    const auto count_target_tokens = [](const std::vector<std::vector<int>>& windows) {
+        std::uint64_t total = 0;
+        for (const auto& window : windows) {
+            if (window.size() > 1) total += window.size() - 1;
+        }
+        return total;
+    };
+    const std::uint64_t train_target_tokens = count_target_tokens(train_windows);
+    const std::uint64_t eval_target_tokens = count_target_tokens(eval_windows);
+    const std::string eval_strategy =
+        eval_windows.empty() ? "none" : (chat_training ? "chat-example" : "file");
+    log_info("Train:Data", "target_tokens train={} eval={} eval_strategy={}",
+             train_target_tokens, eval_target_tokens, eval_strategy);
 
     const int epochs = std::max(1, int_arg(args, "--epochs", 10));
     const int batch_size = std::max(1, int_arg(args, "--batch", 8));
@@ -831,7 +1094,6 @@ int command_train(const ParsedArgs& args) {
     if (!(base_lr > 0.0f)) throw Error("--lr must be positive");
     const float weight_decay = float_arg(args, "--weight-decay", 0.01f);
     const float grad_clip = float_arg(args, "--grad-clip", 1.0f);
-    const std::uint64_t seed = u64_arg(args, "--seed", 42);
     const std::string name = args.get("--name", path_to_utf8(output_path.stem()));
     const int checkpoint_every = std::max(0, int_arg(args, "--checkpoint-every", 1));
     const fs::path checkpoint_dir = args.values.count("--checkpoint-dir")
@@ -852,12 +1114,24 @@ int command_train(const ParsedArgs& args) {
     }
 
     Transformer model = resume ? std::move(resume->model) : Transformer(config, seed);
+    if (resume) {
+        for (const auto& expert : resume->file.experts()) {
+            if (expert.type != static_cast<std::uint32_t>(ExpertType::LoRA)) continue;
+            if (expert_training && expert.name == expert_name) {
+                throw Error("expert already exists in the resume model: " + expert_name);
+            }
+            model.load_lora_expert(resume->file, expert.name);
+        }
+        model.set_active_experts({});
+    }
+    if (expert_training) model.create_lora_expert(expert_name, expert_rank, seed);
     const int requested_threads = int_arg(args, "--threads", 1);
     if (requested_threads > 1) {
         log_warn("Train:Start", "parallel training is not implemented yet; ignoring --threads {}", requested_threads);
     }
-    log_info("Train:Start", "epochs={} batch={} windows={} steps={} lr={}", epochs, batch_size,
-             train_windows.size(), total_steps, base_lr);
+    log_info("Train:Start", "mode={} epochs={} batch={} windows={} steps={} lr={}",
+             expert_training ? "expert-lora" : (chat_training ? "chat" : "base"),
+             epochs, batch_size, train_windows.size(), total_steps, base_lr);
 
     std::mt19937_64 rng(seed);
     std::vector<std::size_t> order(train_windows.size());
@@ -870,27 +1144,32 @@ int command_train(const ParsedArgs& args) {
     float eval_loss = 0.0f;
     for (int epoch = 1; epoch <= epochs; ++epoch) {
         std::shuffle(order.begin(), order.end(), rng);
-        double epoch_loss = 0.0;
-        int batches = 0;
+        double epoch_loss_sum = 0.0;
+        std::uint64_t epoch_target_tokens = 0;
         for (std::size_t offset = 0; offset < order.size(); offset += static_cast<std::size_t>(batch_size)) {
             std::vector<std::vector<int>> batch;
             batch.reserve(static_cast<std::size_t>(batch_size));
+            std::uint64_t batch_target_tokens = 0;
             for (std::size_t j = offset; j < order.size() && j < offset + static_cast<std::size_t>(batch_size); ++j) {
                 batch.push_back(train_windows[order[j]]);
-                trained_tokens += train_windows[order[j]].size();
+                const std::size_t targets = train_windows[order[j]].size() - 1;
+                batch_target_tokens += targets;
+                trained_tokens += targets;
             }
             ++step;
             const float lr = learning_rate_at(step, total_steps, warmup_steps, base_lr);
             last_loss = model.train_batch(batch, lr, step, grad_clip, weight_decay);
-            epoch_loss += last_loss;
-            ++batches;
+            epoch_loss_sum += static_cast<double>(last_loss) * batch_target_tokens;
+            epoch_target_tokens += batch_target_tokens;
             if (step == 1 || step % 10 == 0 || step == total_steps) {
                 const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - train_begin).count();
                 log_info("Train:Step", "epoch={} step={}/{} loss={:.4f} lr={:.6g} tok/s={:.1f}", epoch, step,
                          total_steps, last_loss, lr, elapsed > 0.0 ? trained_tokens / elapsed : 0.0);
             }
         }
-        const float mean_loss = batches ? static_cast<float>(epoch_loss / batches) : 0.0f;
+        const float mean_loss = epoch_target_tokens
+                                    ? static_cast<float>(epoch_loss_sum / epoch_target_tokens)
+                                    : 0.0f;
         if (!eval_windows.empty()) {
             eval_loss = model.evaluate(eval_windows);
             log_info("Train:Epoch", "epoch={}/{} loss={:.4f} eval_loss={:.4f}", epoch, epochs, mean_loss, eval_loss);
@@ -919,6 +1198,16 @@ int command_train(const ParsedArgs& args) {
         {"training.files", std::to_string(dataset.files.size())},
         {"training.bytes", std::to_string(dataset.bytes)},
         {"training.tokens", std::to_string(all_ids.size())},
+        {"training.train_targets", std::to_string(train_target_tokens)},
+        {"training.eval_targets", std::to_string(eval_target_tokens)},
+        {"training.eval_strategy", eval_strategy},
+        {"training.train_files", std::to_string(chat_training ? dataset.files.size()
+                                                               : file_split.train.size())},
+        {"training.eval_files", std::to_string(chat_training ? 0 : file_split.eval.size())},
+        {"training.train_windows", std::to_string(train_windows.size())},
+        {"training.eval_windows", std::to_string(eval_windows.size())},
+        {"training.train_examples", std::to_string(chat_train_examples.size())},
+        {"training.eval_examples", std::to_string(chat_eval_examples.size())},
         {"training.epochs", std::to_string(epochs)},
         {"training.batch", std::to_string(batch_size)},
         {"training.lr", std::to_string(base_lr)},
@@ -930,7 +1219,13 @@ int command_train(const ParsedArgs& args) {
         {"training.seconds", std::to_string(elapsed)},
         {"created.unix", std::to_string(static_cast<long long>(std::time(nullptr)))},
     };
-    if (args.values.count("--chat-format")) {
+    if (expert_training) {
+        metadata["training.mode"] = "expert";
+        metadata["training.expert"] = expert_name;
+        metadata["training.adapter"] = "lora";
+        metadata["training.rank"] = std::to_string(expert_rank);
+        metadata["training.freeze_core"] = "true";
+    } else if (args.values.count("--chat-format")) {
         metadata["chat.format"] = args.get("--chat-format");
         metadata["training.mode"] = "chat";
     } else {

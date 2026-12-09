@@ -159,7 +159,8 @@ Training pipeline:
 
 1. Learn byte-level BPE merges until the target vocabulary size is reached.
 2. Encode every file, prepending BOS and appending EOS.
-3. Split a small tail of the token stream for evaluation unless `--eval-split 0`.
+3. Hold out whole files for Core evaluation, or whole chat examples for
+   dialogue evaluation, unless `--eval-split 0`.
 4. Build windows of `--context` tokens with `--stride` (default half context).
 5. Shuffle windows each epoch, run batches, clip gradients and update AdamW.
 6. Decay the learning rate with a short warmup and a cosine schedule.
@@ -174,8 +175,9 @@ Training is single-process and single-threaded. `--threads > 1` is accepted for
 forward compatibility but is ignored with a warning.
 
 Small datasets overfit quickly. The included `examples/data/sample.txt` is a
-smoke-test corpus, not a quality benchmark. Evaluation loss can look worse than
-training loss because the held-out tail is tiny.
+smoke-test corpus, not a quality benchmark. Evaluation loss is token-weighted;
+the held-out split is deterministic for a fixed seed but remains a loss metric,
+not a guarantee of answer quality.
 
 ### Dialogue fine-tuning
 

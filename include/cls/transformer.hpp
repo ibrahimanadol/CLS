@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace cls {
@@ -38,6 +39,11 @@ public:
 
     static Transformer load(const ModelFile& model);
     void write(ModelWriter& writer) const;
+    void create_lora_expert(std::string name, std::uint32_t rank, std::uint64_t seed);
+    void load_lora_expert(const ModelFile& model, std::string_view name);
+    void set_active_experts(const std::vector<std::string>& names);
+    void unload_lora_expert(std::string_view name);
+    std::vector<std::string> loaded_experts() const;
 
     const TransformerConfig& config() const;
     std::uint64_t parameter_count() const;
@@ -51,7 +57,7 @@ public:
     // Each sequence must contain at least two tokens and at most config.context.
     float train_batch(const std::vector<std::vector<int>>& sequences, float learning_rate,
                       int step, float grad_clip, float weight_decay = 0.01f);
-    // Mean next-token loss without touching gradients or optimizer state.
+    // Token-weighted mean next-token loss without touching gradients or optimizer state.
     float evaluate(const std::vector<std::vector<int>>& sequences);
 
     void zero_grad();

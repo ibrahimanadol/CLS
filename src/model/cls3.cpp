@@ -441,6 +441,7 @@ ModelFile ModelFile::open(const std::filesystem::path& path, VerifyMode mode) {
         const std::uint64_t count = experts->size / sizeof(ExpertEntryRecord);
         if (count > kCls3MaxExperts) fail("too many experts");
         impl.experts.reserve(static_cast<std::size_t>(count));
+        std::set<std::string> expert_names;
         for (std::uint64_t i = 0; i < count; ++i) {
             const auto* record = at<ExpertEntryRecord>(base, size, experts->offset + i * sizeof(ExpertEntryRecord),
                                                        "expert table");
@@ -452,6 +453,20 @@ ModelFile ModelFile::open(const std::filesystem::path& path, VerifyMode mode) {
             expert.param_count = record->param_count;
             expert.weight = record->weight;
             if (expert.name.empty()) fail("expert with empty name");
+            if (!expert_names.insert(expert.name).second) fail("duplicate expert name: " + expert.name);
+            if (expert.type > static_cast<std::uint32_t>(ExpertType::LoRA)) {
+                fail("unsupported expert type: " + std::to_string(expert.type));
+            }
+            if (!std::isfinite(expert.weight)) fail("non-finite expert weight: " + expert.name);
+            if (expert.type == static_cast<std::uint32_t>(ExpertType::Core) && expert.rank != 0) {
+                fail("core expert rank must be zero: " + expert.name);
+            }
+            if (expert.type == static_cast<std::uint32_t>(ExpertType::LoRA) && expert.rank == 0) {
+                fail("LoRA expert rank must be positive: " + expert.name);
+            }
+            if (expert.param_count > std::numeric_limits<std::uint64_t>::max() - expert.param_offset) {
+                fail("expert parameter range overflows: " + expert.name);
+            }
             impl.experts.push_back(std::move(expert));
         }
     }
@@ -532,6 +547,23 @@ void ModelWriter::add_tensor(std::string name, DType dtype, std::vector<std::uin
 
 void ModelWriter::add_expert(ExpertInfo expert) {
     if (expert.name.empty() || expert.name.size() >= 48) throw Error("invalid expert name");
+    if (expert.type > static_cast<std::uint32_t>(ExpertType::LoRA)) {
+        throw Error("unsupported expert type: " + std::to_string(expert.type));
+    }
+    if (!std::isfinite(expert.weight)) throw Error("expert weight must be finite");
+    if (expert.type == static_cast<std::uint32_t>(ExpertType::Core) && expert.rank != 0) {
+        throw Error("core expert rank must be zero");
+    }
+    if (expert.type == static_cast<std::uint32_t>(ExpertType::LoRA) && expert.rank == 0) {
+        throw Error("LoRA expert rank must be positive");
+    }
+    if (expert.param_count > std::numeric_limits<std::uint64_t>::max() - expert.param_offset) {
+        throw Error("expert parameter range overflows");
+    }
+    if (std::any_of(experts_.begin(), experts_.end(),
+                    [&](const ExpertInfo& existing) { return existing.name == expert.name; })) {
+        throw Error("duplicate expert name: " + expert.name);
+    }
     experts_.push_back(std::move(expert));
 }
 
