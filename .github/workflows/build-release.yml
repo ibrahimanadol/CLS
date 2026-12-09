@@ -1,0 +1,149 @@
+name: Build, test, and release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux:
+    name: Linux build and tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCLS_ENABLE_D3D12=OFF
+
+      - name: Build
+        run: cmake --build build --parallel 2
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          cmake --install build --prefix dist/cls-linux-x64
+          mkdir -p dist/cls-linux-x64/share/doc/cls
+          cp README.md LICENSE docs/cli.md docs/sdk.md docs/format.md dist/cls-linux-x64/share/doc/cls/
+          tar -czf cls-linux-x64.tar.gz -C dist cls-linux-x64
+
+      - name: Upload release package
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: cls-linux-x64
+          path: cls-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  build-windows:
+    name: Windows build and tests
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install MinGW toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+
+      - name: Configure
+        run: >-
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCLS_ENABLE_D3D12=ON
+
+      - name: Build
+        run: cmake --build build --parallel 2
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Install package
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          cmake --install build --config Release --prefix dist/cls-windows-x64
+          New-Item -ItemType Directory -Force dist/cls-windows-x64/share/doc/cls | Out-Null
+          Copy-Item README.md, LICENSE, docs/cli.md, docs/sdk.md, docs/format.md dist/cls-windows-x64/share/doc/cls/
+
+      - name: Bundle MinGW runtime libraries
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          for binary in dist/cls-windows-x64/bin/cls.exe dist/cls-windows-x64/bin/cls.dll; do
+            ldd "$binary" | awk '$2 == "=>" && $3 ~ /^\/ucrt64\/bin\/.*\.dll$/ { print $3 }'
+          done | sort -u | while IFS= read -r dependency; do
+            cp "$dependency" dist/cls-windows-x64/bin/
+          done
+
+      - name: Create Windows archive
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/cls-windows-x64 -DestinationPath cls-windows-x64.zip -Force
+
+      - name: Upload release package
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: cls-windows-x64
+          path: cls-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Verify release tag matches source version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          cmake_version="$(sed -nE 's/^project\(cls VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt)"
+          header_version="$(sed -nE 's/^#define CLS_VERSION_STRING "([^"]+)".*/\1/p' include/cls/version.hpp)"
+          tag_version="${RELEASE_TAG#v}"
+          test -n "$cmake_version"
+          test "$cmake_version" = "$header_version"
+          test "$tag_version" = "$cmake_version"
+
+      - name: Download platform packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: cls-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: CLS ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/cls-linux-x64.tar.gz
+            release-assets/cls-windows-x64.zip

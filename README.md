@@ -78,6 +78,10 @@ Run the tests:
 ctest --test-dir build --output-on-failure
 ```
 
+GitHub Actions builds and tests Windows and Linux on every push to `main` and
+pull request. Push a matching `vX.Y.Z` tag to build platform packages and publish
+a GitHub Release. See [docs/release.md](docs/release.md).
+
 Build products:
 
 - `build/cls.exe` — command-line runtime and trainer
