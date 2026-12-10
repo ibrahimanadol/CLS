@@ -8,6 +8,8 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
+find_package(Threads REQUIRED)
+
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
@@ -44,6 +46,7 @@ endif()
 
 add_library(cls_core STATIC ${CLS_CORE_SOURCES})
 target_include_directories(cls_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(cls_core PUBLIC Threads::Threads)
 if(WIN32)
   target_compile_definitions(cls_core PUBLIC CLS_PLATFORM_WINDOWS=1 NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()

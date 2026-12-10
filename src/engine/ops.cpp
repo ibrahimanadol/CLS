@@ -3,19 +3,135 @@
 #include "cls/runtime.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <condition_variable>
 #include <cstring>
+#include <functional>
 #include <limits>
+#include <mutex>
 #include <stdexcept>
+#include <thread>
+#include <vector>
 
 namespace cls::ops {
+namespace {
 
-void matmul(const float* x, const float* w, float* y, int rows, int in, int out) {
-    std::memset(y, 0, static_cast<std::size_t>(rows) * out * sizeof(float));
-    matmul_acc(x, w, y, rows, in, out);
+std::atomic<int> g_matmul_threads{1};
+
+// Persistent worker pool for row-parallel matrix operations. Creating threads
+// per matmul call dominates runtime on small models, so workers stay alive and
+// receive row-range jobs through a generation counter.
+class RowPool {
+public:
+    ~RowPool() { stop(); }
+
+    void resize(int threads) {
+        stop();
+        std::lock_guard<std::mutex> lock(mutex_);
+        stop_ = false;
+        size_ = threads;
+        workers_.reserve(static_cast<std::size_t>(size_));
+        const std::size_t start_generation = generation_;
+        for (int index = 0; index < size_; ++index) {
+            workers_.emplace_back([this, index, start_generation] {
+                loop(index, start_generation);
+            });
+        }
+    }
+
+    void stop() {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stop_ = true;
+            ++generation_;
+        }
+        wake_.notify_all();
+        for (auto& worker : workers_) {
+            if (worker.joinable()) worker.join();
+        }
+        workers_.clear();
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stop_ = false;
+            size_ = 0;
+        }
+    }
+
+    void run(int rows, int threads, const std::function<void(int)>& job) {
+        const int workers = std::min(threads, rows);
+        if (workers <= 1) {
+            for (int row = 0; row < rows; ++row) job(row);
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            job_ = job;
+            rows_ = rows;
+            job_workers_ = workers;
+            pending_ = workers;
+            ++generation_;
+        }
+        wake_.notify_all();
+        std::unique_lock<std::mutex> lock(mutex_);
+        done_.wait(lock, [this] { return pending_ == 0; });
+    }
+
+private:
+    void loop(int index, std::size_t seen) {
+        for (;;) {
+            std::function<void(int)> job;
+            int rows = 0;
+            int workers = 0;
+            {
+                std::unique_lock<std::mutex> lock(mutex_);
+                wake_.wait(lock, [&] { return stop_ || generation_ != seen; });
+                if (stop_) return;
+                seen = generation_;
+                job = job_;
+                rows = rows_;
+                workers = job_workers_;
+            }
+            const bool active = index < workers;
+            if (active) {
+                const int chunk = (rows + workers - 1) / workers;
+                const int begin = index * chunk;
+                const int end = std::min(rows, begin + chunk);
+                for (int row = begin; row < end; ++row) job(row);
+            }
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (active && --pending_ == 0) done_.notify_one();
+        }
+    }
+
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    std::condition_variable done_;
+    std::vector<std::thread> workers_;
+    std::function<void(int)> job_;
+    std::size_t generation_ = 0;
+    int rows_ = 0;
+    int job_workers_ = 0;
+    int pending_ = 0;
+    int size_ = 0;
+    bool stop_ = false;
+};
+
+RowPool& pool() {
+    static RowPool instance;
+    return instance;
 }
 
-void matmul_acc(const float* x, const float* w, float* y, int rows, int in, int out) {
+void parallel_rows(int rows, int min_rows, const std::function<void(int)>& work) {
+    const int requested = g_matmul_threads.load(std::memory_order_relaxed);
+    if (requested <= 1 || rows < min_rows) {
+        for (int row = 0; row < rows; ++row) work(row);
+        return;
+    }
+    pool().run(rows, requested, work);
+}
+
+void matmul_acc_serial(const float* x, const float* w, float* y, int rows, int in, int out) {
 #if defined(CLS_HAS_AVX512_KERNELS)
     if (cpu_supports_avx512f()) {
         avx512::matmul_acc(x, w, y, rows, in, out);
@@ -44,7 +160,7 @@ void matmul_acc(const float* x, const float* w, float* y, int rows, int in, int 
     }
 }
 
-void matmul_backward_input(const float* dy, const float* w, float* dx, int rows, int in, int out) {
+void matmul_backward_input_serial(const float* dy, const float* w, float* dx, int rows, int in, int out) {
 #if defined(CLS_HAS_AVX2_KERNELS)
     if (cpu_supports_avx2()) {
         avx2::matmul_backward_input(dy, w, dx, rows, in, out);
@@ -62,6 +178,52 @@ void matmul_backward_input(const float* dy, const float* w, float* dx, int rows,
             for (int i = 0; i < in; ++i) dxr[i] += g * wr[i];
         }
     }
+}
+
+} // namespace
+
+void set_threads(int threads) {
+    const int value = std::max(1, threads);
+    g_matmul_threads.store(value, std::memory_order_relaxed);
+    static std::atomic<int> pool_size{0};
+    if (pool_size.exchange(value) == value) return;
+    if (value > 1) {
+        pool().resize(value);
+    } else {
+        pool().stop();
+    }
+}
+
+int thread_count() {
+    return g_matmul_threads.load(std::memory_order_relaxed);
+}
+
+void matmul(const float* x, const float* w, float* y, int rows, int in, int out) {
+    std::memset(y, 0, static_cast<std::size_t>(rows) * out * sizeof(float));
+    matmul_acc(x, w, y, rows, in, out);
+}
+
+void matmul_acc(const float* x, const float* w, float* y, int rows, int in, int out) {
+    if (g_matmul_threads.load(std::memory_order_relaxed) <= 1 || rows < 8) {
+        matmul_acc_serial(x, w, y, rows, in, out);
+        return;
+    }
+    parallel_rows(rows, 8, [&](int row) {
+        matmul_acc_serial(x + static_cast<std::size_t>(row) * in, w,
+                          y + static_cast<std::size_t>(row) * out, 1, in, out);
+    });
+}
+
+void matmul_backward_input(const float* dy, const float* w, float* dx, int rows, int in, int out) {
+    if (g_matmul_threads.load(std::memory_order_relaxed) <= 1 || rows < 8) {
+        matmul_backward_input_serial(dy, w, dx, rows, in, out);
+        return;
+    }
+    std::memset(dx, 0, static_cast<std::size_t>(rows) * in * sizeof(float));
+    parallel_rows(rows, 8, [&](int row) {
+        matmul_backward_input_serial(dy + static_cast<std::size_t>(row) * out, w,
+                                     dx + static_cast<std::size_t>(row) * in, 1, in, out);
+    });
 }
 
 void matmul_backward_weight(const float* dy, const float* x, float* dw, int rows, int in, int out) {

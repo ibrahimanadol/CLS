@@ -1,5 +1,6 @@
 #include "cls/bpe.hpp"
 #include "cls/cls3.hpp"
+#include "cls/gpu.hpp"
 #include "cls/ops.hpp"
 #include "cls/router.hpp"
 #include "cls/sampler.hpp"
@@ -8,6 +9,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -218,6 +220,34 @@ void test_lora_training_freezes_core() {
         max_diff = std::max(max_diff, std::abs(core_logits_before[i] - core_logits_after[i]));
     }
     check(max_diff < 1e-6f, "LoRA-only training leaves Core weights unchanged");
+
+    const BpeTokenizer tokenizer = BpeTokenizer::train("lora update resume test", 260, 1);
+    ModelWriter checkpoint_writer;
+    checkpoint_writer.set_tokenizer(tokenizer.serialize());
+    model.write(checkpoint_writer);
+    const auto checkpoint_path = temp_dir() / "lora-update-resume.cls";
+    checkpoint_writer.save(checkpoint_path);
+    ModelFile checkpoint = ModelFile::open(checkpoint_path, VerifyMode::Full);
+    Transformer resumed = Transformer::load(checkpoint);
+    resumed.load_lora_expert(checkpoint, "mathematics");
+    resumed.set_training_expert("mathematics");
+    const auto adapted_before_update = resumed.logits(sequence);
+    for (int step = 1; step <= 8; ++step) {
+        resumed.train_batch(batch, 0.005f, step, 1.0f, 0.0f);
+    }
+    const auto adapted_after_update = resumed.logits(sequence);
+    max_diff = 0.0f;
+    for (std::size_t i = 0; i < adapted_before_update.size(); ++i) {
+        max_diff = std::max(max_diff, std::abs(adapted_before_update[i] - adapted_after_update[i]));
+    }
+    check(max_diff > 1e-7f, "loaded LoRA expert can be fine-tuned in place");
+    resumed.set_active_experts({});
+    const auto resumed_core_logits = resumed.logits(sequence);
+    max_diff = 0.0f;
+    for (std::size_t i = 0; i < core_logits_before.size(); ++i) {
+        max_diff = std::max(max_diff, std::abs(core_logits_before[i] - resumed_core_logits[i]));
+    }
+    check(max_diff < 1e-6f, "updating a loaded LoRA expert keeps the Core unchanged");
 }
 
 void test_training_reduces_loss() {
@@ -292,6 +322,47 @@ void test_evaluation_is_token_weighted() {
           "evaluation loss should weight each next-token target equally");
 }
 
+void test_incremental_kv_cache_matches_full_forward() {
+    TransformerConfig config;
+    config.vocab = 260;
+    config.context = 8;
+    config.embd = 16;
+    config.heads = 2;
+    config.layers = 2;
+    config.ffn = 32;
+    Transformer model(config, 73);
+    const std::vector<int> tokens = {1, 4, 7, 3, 9, 5};
+    const std::vector<int> prefix(tokens.begin(), tokens.begin() + 3);
+    const auto first_logits = model.prefill(prefix);
+    const auto full_prefix_logits = model.logits(prefix);
+    float max_diff = 0.0f;
+    for (std::size_t i = 0; i < first_logits.size(); ++i) {
+        max_diff = std::max(max_diff, std::abs(first_logits[i] - full_prefix_logits[i]));
+    }
+    check(max_diff < 1e-5f, "KV prefill matches full forward logits");
+
+    model.prefill(prefix);
+    for (std::size_t position = 3; position < tokens.size(); ++position) {
+        const auto cached_logits = model.decode_token(tokens[position]);
+        const std::vector<int> current(tokens.begin(),
+                                       tokens.begin() + static_cast<std::ptrdiff_t>(position + 1));
+        const auto full_logits = model.logits(current);
+        max_diff = 0.0f;
+        for (std::size_t i = 0; i < cached_logits.size(); ++i) {
+            max_diff = std::max(max_diff, std::abs(cached_logits[i] - full_logits[i]));
+        }
+        check(max_diff < 1e-5f, "incremental KV decode matches full forward logits");
+    }
+    model.reset_kv_cache();
+    const auto restarted_logits = model.prefill(tokens);
+    const auto expected_logits = model.logits(tokens);
+    max_diff = 0.0f;
+    for (std::size_t i = 0; i < restarted_logits.size(); ++i) {
+        max_diff = std::max(max_diff, std::abs(restarted_logits[i] - expected_logits[i]));
+    }
+    check(max_diff < 1e-5f, "KV cache reset starts a clean inference sequence");
+}
+
 void test_rule_router() {
     check(route_domain("Hello there") == std::nullopt,
           "greeting stays on Core/Chat without an expert");
@@ -303,6 +374,109 @@ void test_rule_router() {
           "emergency routes to safety");
     check(route_domain("Tell me an unknown fact") == std::nullopt,
           "unmatched question falls back to Core");
+    const RouteDecision emergency = route_prompt("There is fire and bleeding, call emergency");
+    check(emergency.domain == std::optional<std::string>("safety"),
+          "emergency route reports the safety domain");
+    check(emergency.confidence > 0.6f, "repeated emergency terms raise confidence");
+    check(emergency.reason == "keyword match", "router reports a reason");
+    const RouteDecision unknown = route_prompt("tell me an unknown fact");
+    check(unknown.domain == std::nullopt && unknown.confidence == 0.0f,
+          "unmatched route has zero confidence and no domain");
+}
+
+void test_quantized_tensor_loading() {
+    BpeTokenizer tokenizer = BpeTokenizer::train("quantization roundtrip corpus", 260, 1);
+    ModelWriter writer;
+    writer.set_metadata_value("name", "quantized");
+    writer.set_tokenizer(tokenizer.serialize());
+    const std::uint16_t scale_one = 0x3C00; // fp16 1.0
+
+    std::vector<std::uint8_t> q8(34, 0);
+    std::memcpy(q8.data(), &scale_one, sizeof(scale_one));
+    for (int i = 0; i < 32; ++i) q8[2 + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(i + 1);
+    writer.add_tensor("q8.weight", DType::Q8_0, {32}, q8.data(), q8.size());
+
+    std::vector<std::uint8_t> q4(18, 0);
+    std::memcpy(q4.data(), &scale_one, sizeof(scale_one));
+    std::vector<float> expected_q4(32);
+    for (int i = 0; i < 16; ++i) {
+        const int low_value = (i % 16) - 8;
+        const int high_value = ((i + 5) % 16) - 8;
+        expected_q4[static_cast<std::size_t>(i) * 2] = static_cast<float>(low_value);
+        expected_q4[static_cast<std::size_t>(i) * 2 + 1] = static_cast<float>(high_value);
+        q4[2 + static_cast<std::size_t>(i)] =
+            static_cast<std::uint8_t>((low_value & 0x0F) | ((high_value & 0x0F) << 4));
+    }
+    writer.add_tensor("q4.weight", DType::Q4_0, {32}, q4.data(), q4.size());
+    const auto path = temp_dir() / "quantized.cls";
+    writer.save(path);
+    ModelFile model = ModelFile::open(path, VerifyMode::Full);
+    const auto values_q8 = model.tensor_as_f32("q8.weight");
+    bool q8_ok = values_q8.size() == 32;
+    for (std::size_t i = 0; q8_ok && i < values_q8.size(); ++i) {
+        q8_ok = std::abs(values_q8[i] - static_cast<float>(i + 1)) < 1e-6f;
+    }
+    check(q8_ok, "Q8_0 tensor dequantizes to the original scale");
+    const auto values_q4 = model.tensor_as_f32("q4.weight");
+    bool q4_ok = values_q4.size() == expected_q4.size();
+    for (std::size_t i = 0; q4_ok && i < values_q4.size(); ++i) {
+        q4_ok = std::abs(values_q4[i] - expected_q4[i]) < 1e-6f;
+    }
+    check(q4_ok, "Q4_0 tensor dequantizes packed signed nibbles");
+}
+
+void test_gpu_resident_matmul() {
+    GpuBackend gpu;
+    std::string error;
+    if (!gpu.initialize(error)) {
+        std::cerr << "SKIP: GPU unavailable (" << error << ")\n";
+        return;
+    }
+    constexpr int rows = 32;
+    constexpr int in = 24;
+    constexpr int out = 16;
+    std::vector<float> x(static_cast<std::size_t>(rows) * in);
+    std::vector<float> w(static_cast<std::size_t>(out) * in);
+    for (std::size_t i = 0; i < x.size(); ++i) x[i] = static_cast<float>((i % 9) - 4) * 0.125f;
+    for (std::size_t i = 0; i < w.size(); ++i) w[i] = static_cast<float>((i % 5) - 2) * 0.25f;
+    std::uint64_t handle = 0;
+    check(gpu.upload_matrix(w.data(), out, in, handle, error), "GPU uploads a resident matrix");
+    std::vector<float> expected(static_cast<std::size_t>(rows) * out, 0.0f);
+    std::vector<float> actual(static_cast<std::size_t>(rows) * out, 0.0f);
+    ops::matmul(x.data(), w.data(), expected.data(), rows, in, out);
+    check(gpu.matmul_resident(handle, x.data(), actual.data(), rows, out, in, error),
+          "GPU runs a resident matmul");
+    bool match = true;
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        if (std::abs(expected[i] - actual[i]) > 1e-3f) match = false;
+    }
+    check(match, "resident GPU matmul matches the CPU result");
+    check(!gpu.matmul_resident(handle + 1, x.data(), actual.data(), rows, out, in, error),
+          "unknown resident handle is rejected");
+    gpu.release_matrix(handle);
+}
+
+void test_threaded_matmul_matches_serial() {
+    constexpr int rows = 16;
+    constexpr int in = 17;
+    constexpr int out = 13;
+    std::vector<float> x(static_cast<std::size_t>(rows) * in);
+    std::vector<float> w(static_cast<std::size_t>(out) * in);
+    for (std::size_t i = 0; i < x.size(); ++i) x[i] = static_cast<float>((i % 11) - 5) * 0.25f;
+    for (std::size_t i = 0; i < w.size(); ++i) w[i] = static_cast<float>((i % 7) - 3) * 0.5f;
+    std::vector<float> serial(static_cast<std::size_t>(rows) * out, 0.0f);
+    std::vector<float> threaded(static_cast<std::size_t>(rows) * out, 0.0f);
+    ops::set_threads(1);
+    ops::matmul(x.data(), w.data(), serial.data(), rows, in, out);
+    ops::set_threads(4);
+    ops::matmul(x.data(), w.data(), threaded.data(), rows, in, out);
+    ops::set_threads(1);
+    bool match = true;
+    for (std::size_t i = 0; i < serial.size(); ++i) {
+        if (std::abs(serial[i] - threaded[i]) > 1e-5f) match = false;
+    }
+    check(match, "threaded matmul matches the serial result");
+    check_equal(ops::thread_count(), 1, "thread count resets to serial");
 }
 
 void test_sampler() {
@@ -327,7 +501,11 @@ int main() {
         test_lora_training_freezes_core();
         test_training_reduces_loss();
         test_evaluation_is_token_weighted();
+        test_incremental_kv_cache_matches_full_forward();
         test_rule_router();
+        test_quantized_tensor_loading();
+        test_gpu_resident_matmul();
+        test_threaded_matmul_matches_serial();
         test_sampler();
     } catch (const std::exception& error) {
         std::cerr << "FAIL: unexpected exception: " << error.what() << "\n";

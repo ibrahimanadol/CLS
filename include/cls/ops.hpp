@@ -4,6 +4,11 @@
 
 namespace cls::ops {
 
+// Sets the worker count used by large matrix operations. 1 means serial.
+// The setting is process-wide; calls are safe to repeat.
+void set_threads(int threads);
+int thread_count();
+
 // y[t, o] = sum_i x[t, i] * w[o, i]
 void matmul(const float* x, const float* w, float* y, int rows, int in, int out);
 // y[t, o] += sum_i x[t, i] * w[o, i]

@@ -10,6 +10,8 @@
 
 namespace cls {
 
+class GpuBackend;
+
 struct TransformerConfig {
     std::uint32_t vocab = 256;
     std::uint32_t context = 128;
@@ -42,14 +44,29 @@ public:
     void create_lora_expert(std::string name, std::uint32_t rank, std::uint64_t seed);
     void load_lora_expert(const ModelFile& model, std::string_view name);
     void set_active_experts(const std::vector<std::string>& names);
+    void set_training_expert(std::string_view name);
     void unload_lora_expert(std::string_view name);
     std::vector<std::string> loaded_experts() const;
+
+    // Copies 2D weight matrices to a resident GPU backend and runs inference
+    // projections there. Returns false when no matrix could be uploaded; CPU
+    // remains the fallback. Call detach_gpu_backend() before training or when
+    // weights change on the host so stale copies are not used.
+    bool attach_gpu_backend(GpuBackend* backend);
+    void detach_gpu_backend();
+    bool gpu_active() const;
+    std::size_t gpu_matrix_count() const;
 
     const TransformerConfig& config() const;
     std::uint64_t parameter_count() const;
 
     // Returns the logits for the final position of the sequence.
     std::vector<float> logits(const std::vector<int>& tokens);
+    // Inference-only incremental path. Prefill a prompt once, then pass each
+    // generated token to decode_token() to reuse per-layer attention K/V state.
+    std::vector<float> prefill(const std::vector<int>& tokens);
+    std::vector<float> decode_token(int token);
+    void reset_kv_cache();
     // Raw logits for every position (useful for tests and diagnostics).
     std::vector<float> all_logits(const std::vector<int>& tokens);
 

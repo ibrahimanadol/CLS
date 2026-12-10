@@ -56,10 +56,10 @@ window without being cut in the middle of a turn.
 
 ## Training preparation
 
-`train.ps1` validates UTF-8, file counts, Wikipedia provenance, and every Chat
-example before starting a two-stage run. It trains Core first, then fine-tunes
-the same tokenizer/model on Chat. It writes per-epoch checkpoints and logs under
-`models/checkpoints/N0lanV4/` and `models/logs/N0lanV4/`.
+`train.ps1` validates UTF-8, file counts, Wikipedia provenance, every Chat
+example, and the expert catalog before training. `All/manifest.json` references
+the canonical datasets and maps expert domains to source directories; it does
+not duplicate corpus files.
 
 Build the CLI, validate the data without training, then start the full run in a
 PowerShell terminal:
@@ -68,14 +68,39 @@ PowerShell terminal:
 cmake --build build --config Release
 powershell -ExecutionPolicy Bypass -File TrainingSet/train.ps1 -ValidateOnly
 powershell -ExecutionPolicy Bypass -File TrainingSet/train.ps1
+powershell -ExecutionPolicy Bypass -File TrainingSet/train.ps1 -Target Expert -ExpertName mathematics
 ```
+
+Targets are `All` (Core then Chat), `Core`, `Chat`, or `Expert`. Chat accepts
+`-ResumeModel`; expert training defaults to the Chat model and writes
+`models/experts/<domain>.cls`. Experts train with a frozen Core and their
+category's catalogued text. To continue an existing adapter, provide its
+containing model and explicitly opt in:
+
+```powershell
+.\TrainingSet\train.ps1 -Target Expert -ExpertName mathematics `
+  -ResumeModel models/experts/mathematics.cls -UpdateExpert
+```
+
+Updates preserve the model's other experts and Core weights. They use fresh
+optimizer state (the current checkpoint format does not save optimizer moments).
+Keep the old checkpoint and compare held-out loss and manual regression prompts
+before promoting the updated file. For a one-command update with a built-in
+before/after quality gate, use `cls learn <model> <dataset> --expert <name>
+--output <path> --eval-data <held-out>` instead of the script.
 
 The default profile is 4096 vocabulary, 256 context, width 128, four layers,
 and about 1.71 million parameters. Defaults are 8 Core epochs and 15 Chat
 epochs; override them with `-CoreEpochs` and `-ChatEpochs`. `-Force` is required
-to overwrite existing N0lanV4 artifacts. The current trainer is single-threaded
-CPU code. The D3D12 backend only benchmarks matrix multiplication; it does not
-accelerate model training or inference.
+to overwrite existing N0lanV4 artifacts. `-Threads N` enables row-parallel matrix
+kernels during training (default `1`; measure first, since tiny models are often
+faster serial). The D3D12 backend can offload inference linear layers with
+`cls run ... --backend gpu`; training remains on the CPU.
+
+The script exposes `-Vocab`, `-Context`, `-Embedding`, `-Heads`, `-Layers` and
+`-FeedForward` for larger Core experiments. Start with a short run and check
+the CLI's estimated working-set log against available RAM before committing to
+a full schedule; this estimate is conservative but is not an OS memory limit.
 
 Training duration depends on thermals and CPU clock. On the tested i7-14650HX,
 the interrupted first run measured about 500 training tokens/second; budget
@@ -83,9 +108,7 @@ multiple hours for the default schedule and keep the machine ventilated. The
 script saves complete-epoch checkpoints so a user can inspect progress, but
 optimizer state is not restored when resuming.
 
-The `All/` folder is retained as a reserved aggregate location. Train from
-`Core/` for knowledge or `Chat/` for dialogue; do not copy the same files into
-`All/`, since training the parent tree would then duplicate examples.
+`-Force` is required to overwrite the selected output model.
 
 The Chat pass must use `--chat-format user-assistant`; otherwise the role
 prefixes are treated as ordinary prose. The resulting model stores the chat

@@ -2,6 +2,7 @@
 #include "cls/cls3.hpp"
 #include "cls/gpu.hpp"
 #include "cls/log.hpp"
+#include "cls/ops.hpp"
 #include "cls/router.hpp"
 #include "cls/runtime.hpp"
 #include "cls/sampler.hpp"
@@ -13,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
@@ -96,7 +98,8 @@ bool is_value_flag(const std::string& name) {
         "--lr", "--weight-decay", "--grad-clip", "--eval-split", "--min-frequency",
         "--checkpoint-dir", "--checkpoint-every", "--resume", "--stride", "--name", "--text", "--ids",
         "--prefill", "--decode", "--chat-format", "--expert", "--ram-budget", "--system",
-        "--adapter", "--rank",
+        "--adapter", "--rank", "--alias", "--registry", "--memory-limit", "--dtype", "--min-elements",
+        "--max-experts", "--max-windows", "--eval-data", "--dataset",
     };
     return kValues.count(name) != 0;
 }
@@ -105,7 +108,8 @@ bool is_bool_flag(const std::string& name) {
     static const std::set<std::string> kFlags = {
         "--debug", "--trace", "--quiet", "--json-logs", "--help", "--version", "--json",
         "--stream", "--no-stream", "--ids-only", "--print-config", "--full", "--raw", "--gpu-test",
-        "--chat", "--no-chat", "--freeze-core", "-h",
+        "--chat", "--no-chat", "--freeze-core", "--update-expert", "--inference",
+        "--require-improvement", "-h",
     };
     return kFlags.count(name) != 0;
 }
@@ -210,6 +214,11 @@ void apply_global_options(const ParsedArgs& args) {
         }
     }
     Runtime::get().configure_logging(level, json || args.flag("--json-logs"));
+    if (args.values.count("--threads")) {
+        const int threads = int_arg(args, "--threads", 1);
+        if (threads < 1) throw Error("--threads must be at least 1");
+        ops::set_threads(threads);
+    }
 }
 
 struct LoadedModel {
@@ -442,6 +451,25 @@ float learning_rate_at(int step, int total_steps, int warmup_steps, float base) 
     return base * (0.1f + 0.9f * cosine);
 }
 
+std::uint64_t estimate_training_memory(const TransformerConfig& config) {
+    // Parameters plus gradients and AdamW moments, and a conservative estimate
+    // of one sequence's forward/backward activations (train_batch processes
+    // sequences serially inside each batch).
+    const long double parameters = static_cast<long double>(config.parameter_count());
+    const long double model_state = parameters * sizeof(float) * 4.0L;
+    const long double activations =
+        static_cast<long double>(config.context) *
+        (static_cast<long double>(config.embd) * 20.0L +
+         static_cast<long double>(config.ffn) * 8.0L +
+         static_cast<long double>(config.vocab) * 2.0L) *
+        sizeof(float) * config.layers;
+    const long double total = model_state + activations;
+    if (total > static_cast<long double>(std::numeric_limits<std::uint64_t>::max())) {
+        throw Error("estimated training memory overflows 64-bit bytes; reduce model dimensions");
+    }
+    return static_cast<std::uint64_t>(std::ceil(total));
+}
+
 struct GenerateStats {
     int tokens = 0;
     double seconds = 0.0;
@@ -459,6 +487,9 @@ GenerateStats generate(LoadedModel& loaded, std::vector<int>& history, int max_t
     const int eos = static_cast<int>(BpeTokenizer::kEosId);
     const std::vector<int> prompt = history;
     std::vector<int> working = history;
+    std::vector<int> cached_tokens;
+    std::vector<float> next_logits;
+    bool have_logits = false;
     std::string collected;
     const auto begin = std::chrono::steady_clock::now();
     for (int i = 0; i < max_tokens; ++i) {
@@ -466,13 +497,18 @@ GenerateStats generate(LoadedModel& loaded, std::vector<int>& history, int max_t
         if (static_cast<int>(working.size()) > context) {
             working.erase(working.begin(), working.begin() + (static_cast<int>(working.size()) - context));
         }
-        std::vector<float> logits = loaded.model.logits(working);
-        const int token = sampler.pick(logits, working);
+        if (!have_logits || cached_tokens != working) {
+            next_logits = loaded.model.prefill(working);
+            cached_tokens = working;
+            have_logits = true;
+        }
+        const int token = sampler.pick(next_logits, working);
         if (token == eos) {
             stats.stopped_on_eos = true;
             break;
         }
         working.push_back(token);
+        bool stop_on_sequence = false;
         const std::string piece = loaded.tokenizer.token_text(static_cast<std::uint32_t>(token));
         if (!loaded.tokenizer.is_special(static_cast<std::uint32_t>(token))) {
             if (stop_sequence.empty()) {
@@ -484,11 +520,18 @@ GenerateStats generate(LoadedModel& loaded, std::vector<int>& history, int max_t
                     collected.compare(collected.size() - stop_sequence.size(), stop_sequence.size(),
                                       stop_sequence) == 0) {
                     collected.resize(collected.size() - stop_sequence.size());
-                    break;
+                    stop_on_sequence = true;
                 }
             }
         }
         ++stats.tokens;
+        if (stop_on_sequence) break;
+        if (i + 1 < max_tokens) {
+            next_logits = loaded.model.decode_token(token);
+            cached_tokens.push_back(token);
+        } else {
+            have_logits = false;
+        }
     }
     if (stop_sequence.empty()) {
         history = std::move(working);
@@ -520,9 +563,14 @@ Commands:
   inspect    Print model header, metadata, tensors and experts
   tokenize   Encode text with the model tokenizer
   detokenize Decode token ids with the model tokenizer
+  learn      Fine-tune or create a LoRA expert and report the quality delta
+  benchmark  Run model, memory, quality and CPU/GPU throughput in one report
   bench      Measure prefill/decode throughput (CPU) or matmul throughput (GPU)
+  eval       Measure held-out loss and perplexity on a dataset
+  quantize   Rewrite a model with INT8 or INT4 matrix weights
   doctor     Report CPU, GPU and backend capabilities (--gpu-test runs a reference matmul)
   diff       Compare two model files
+  registry   Manage named local model checkpoints
 
 Global options:
   --log-level <error|warn|info|debug|trace>
@@ -540,8 +588,10 @@ Examples:
   cls train .\chat --resume model-base.cls --output model.cls --chat-format user-assistant --lr 0.00005
   cls train .\TrainingSet\Core\Mathematics --resume model-base.cls --output model-math.cls --expert mathematics --adapter lora --rank 8 --freeze-core
   cls inspect model.cls --json
+  cls learn model.cls .\TrainingSet\Core\Health --expert health --output model-health.cls --eval-data .\held-out
+  cls benchmark model.cls --dataset .\TrainingSet\Evaluation --backend both --json
   cls bench model.cls --prefill 128 --decode 64
-  cls bench model.cls --backend gpu --json
+  cls bench model.cls --backend gpu --inference --json
   cls doctor --gpu-test
 )", kVersion);
 }
@@ -753,43 +803,86 @@ int command_run(const ParsedArgs& args) {
     const bool auto_route = expert_name == "auto";
     std::string active_expert;
     const std::uint64_t ram_budget = byte_size_arg(args, "--ram-budget", 0);
-    const auto activate_expert = [&](std::string_view name) {
-        const auto info = std::find_if(loaded.file.experts().begin(), loaded.file.experts().end(),
-                                       [&](const ExpertInfo& expert) { return expert.name == name; });
-        if (info == loaded.file.experts().end()) throw Error("expert not found: " + std::string(name));
-        const std::uint64_t core_bytes = loaded.model.config().parameter_count() * sizeof(float);
-        if (info->param_count > (std::numeric_limits<std::uint64_t>::max() - core_bytes) / sizeof(float)) {
-            throw Error("expert memory estimate overflows");
+    const std::size_t max_experts = static_cast<std::size_t>(
+        std::max(1, int_arg(args, "--max-experts", 2)));
+    std::vector<std::string> resident_order; // least recently used first
+    std::map<std::string, int> expert_hits;
+
+    const auto find_expert = [&](std::string_view name) {
+        return std::find_if(loaded.file.experts().begin(), loaded.file.experts().end(),
+                            [&](const ExpertInfo& expert) { return expert.name == name; });
+    };
+    const auto resident_bytes = [&]() {
+        std::uint64_t core_bytes = loaded.model.config().parameter_count() * sizeof(float);
+        for (const auto& name : resident_order) {
+            const auto info = find_expert(name);
+            if (info == loaded.file.experts().end()) continue;
+            if (info->param_count > (std::numeric_limits<std::uint64_t>::max() - core_bytes) / sizeof(float)) {
+                throw Error("expert memory estimate overflows");
+            }
+            core_bytes += info->param_count * sizeof(float);
         }
-        const std::uint64_t required_bytes = core_bytes + info->param_count * sizeof(float);
-        if (ram_budget > 0 && required_bytes > ram_budget) {
-            throw Error("Core and selected expert weights require at least " +
-                        std::to_string(required_bytes) + " bytes, exceeding --ram-budget " +
+        return core_bytes;
+    };
+    const auto touch_expert = [&](const std::string& name) {
+        resident_order.erase(std::remove(resident_order.begin(), resident_order.end(), name),
+                             resident_order.end());
+        resident_order.push_back(name);
+    };
+    const auto deactivate_expert = [&]() {
+        loaded.model.set_active_experts({});
+        active_expert.clear();
+    };
+    const auto activate_expert = [&](std::string_view name) {
+        const auto info = find_expert(name);
+        if (info == loaded.file.experts().end()) throw Error("expert not found: " + std::string(name));
+        const std::string key(name);
+        const auto resident = std::find(resident_order.begin(), resident_order.end(), key);
+        if (resident != resident_order.end()) {
+            loaded.model.set_active_experts({key});
+            touch_expert(key);
+            active_expert = key;
+            const int hits = ++expert_hits[key];
+            log_info("Expert:Reuse", "{} hits={}", key, hits);
+            return;
+        }
+        const std::uint64_t extra = info->param_count * sizeof(float);
+        const std::uint64_t candidate_bytes = resident_bytes() + extra;
+        if (ram_budget > 0 && candidate_bytes > ram_budget) {
+            throw Error("Core plus resident experts require at least " +
+                        std::to_string(candidate_bytes) + " bytes, exceeding --ram-budget " +
                         std::to_string(ram_budget));
         }
-        loaded.model.load_lora_expert(loaded.file, name);
+        while (resident_order.size() >= max_experts) {
+            const std::string victim = resident_order.front();
+            resident_order.erase(resident_order.begin());
+            loaded.model.unload_lora_expert(victim);
+            log_info("Expert:Unload", "{} reason=max-experts", victim);
+        }
+        loaded.model.load_lora_expert(loaded.file, key);
+        loaded.model.set_active_experts({key});
+        active_expert = key;
+        touch_expert(key);
     };
     if (!expert_name.empty() && expert_name != "none" && expert_name != "auto") {
         activate_expert(expert_name);
-        active_expert = expert_name;
     }
     const auto route_for_turn = [&](std::string_view turn) {
         if (!auto_route) return;
-        const auto selected = route_domain(turn);
-        log_info("Router:Classify", "domain={} source=rules",
-                 selected ? *selected : "chat_or_core");
-        const std::string wanted = selected.value_or("");
-        if (wanted == active_expert) return;
-        if (!active_expert.empty()) {
-            loaded.model.unload_lora_expert(active_expert);
-            active_expert.clear();
+        const RouteDecision decision = route_prompt(turn);
+        log_info("Router:Classify", "domain={} confidence={:.2f} source=rules reason={}",
+                 decision.domain ? *decision.domain : "chat_or_core", decision.confidence,
+                 decision.reason);
+        if (!decision.domain) {
+            if (!active_expert.empty()) deactivate_expert();
+            return;
         }
-        if (wanted.empty()) return;
+        if (*decision.domain == active_expert) return;
         try {
-            activate_expert(wanted);
-            active_expert = wanted;
+            activate_expert(*decision.domain);
         } catch (const Error& error) {
-            log_warn("Session:Fallback", "expert={} reason={} using=core", wanted, error.what());
+            if (!active_expert.empty()) deactivate_expert();
+            log_warn("Session:Fallback", "expert={} reason={} using=core", *decision.domain, error.what());
         }
     };
     const BackendKind backend = Runtime::get().resolve_backend(args.get("--backend", "auto"));
@@ -814,8 +907,20 @@ int command_run(const ParsedArgs& args) {
              context_limit, backend_name(backend), chat ? "chat" : "raw",
              expert_name.empty() ? "none" : expert_name,
              ram_budget == 0 ? "unlimited" : format_bytes(ram_budget));
+    std::unique_ptr<GpuBackend> gpu_backend;
     if (backend == BackendKind::Gpu) {
-        log_warn("GPU:Backend", "GPU layer offload is not enabled in this build; running on CPU");
+        gpu_backend = std::make_unique<GpuBackend>();
+        std::string error;
+        if (!gpu_backend->initialize(error)) {
+            log_warn("GPU:Backend", "initialization failed ({}); running on CPU", error);
+            gpu_backend.reset();
+        } else if (!loaded.model.attach_gpu_backend(gpu_backend.get())) {
+            log_warn("GPU:Backend", "no resident matrices uploaded; running on CPU");
+            gpu_backend.reset();
+        } else {
+            log_info("GPU:Backend", "adapter={} resident_matrices={} attention=cpu",
+                     gpu_backend->adapter_name(), loaded.model.gpu_matrix_count());
+        }
     }
 
     SamplerConfig sampler_config;
@@ -935,7 +1040,11 @@ int command_train(const ParsedArgs& args) {
     const fs::path dataset_path = path_from_utf8(args.positional[1]);
     const fs::path output_path = path_from_utf8(args.require("--output"));
     const bool expert_training = args.values.count("--expert") != 0;
+    const bool update_existing_expert = args.flag("--update-expert");
     const std::string expert_name = args.get("--expert");
+    if (update_existing_expert && !expert_training) {
+        throw Error("--update-expert requires --expert <name>");
+    }
     if (expert_training) {
         if (expert_name.empty() || expert_name == "auto" || expert_name == "none") {
             throw Error("expert training requires a concrete --expert name");
@@ -955,7 +1064,7 @@ int command_train(const ParsedArgs& args) {
             throw Error("--adapter, --rank and --freeze-core require --expert");
         }
     }
-    const std::uint32_t expert_rank =
+    std::uint32_t expert_rank =
         expert_training ? std::max<std::uint32_t>(1, u32_arg(args, "--rank", 8)) : 0;
     if (expert_training && args.values.count("--rank") && u32_arg(args, "--rank", 8) == 0) {
         throw Error("--rank must be positive");
@@ -968,6 +1077,23 @@ int command_train(const ParsedArgs& args) {
         resume = std::make_unique<LoadedModel>(load_model(path_from_utf8(args.get("--resume")), VerifyMode::Full));
         config = resume->model.config();
         tokenizer = resume->tokenizer;
+        if (expert_training) {
+            const auto existing = std::find_if(
+                resume->file.experts().begin(), resume->file.experts().end(),
+                [&](const ExpertInfo& info) { return info.name == expert_name; });
+            if (existing != resume->file.experts().end()) {
+                if (!update_existing_expert) {
+                    throw Error("expert already exists in the resume model; use --update-expert to fine-tune it: " +
+                                expert_name);
+                }
+                if (args.values.count("--rank") && u32_arg(args, "--rank", existing->rank) != existing->rank) {
+                    throw Error("updating an expert must keep its existing LoRA rank");
+                }
+                expert_rank = existing->rank;
+            } else if (update_existing_expert) {
+                throw Error("--update-expert requested but the resume model has no expert named: " + expert_name);
+            }
+        }
         log_info("Train:Resume", "resuming from {} (vocab={} context={})", args.get("--resume"),
                  config.vocab, config.context);
     } else {
@@ -1095,6 +1221,15 @@ int command_train(const ParsedArgs& args) {
     const float weight_decay = float_arg(args, "--weight-decay", 0.01f);
     const float grad_clip = float_arg(args, "--grad-clip", 1.0f);
     const std::string name = args.get("--name", path_to_utf8(output_path.stem()));
+    const std::uint64_t estimated_memory = estimate_training_memory(config);
+    const std::uint64_t memory_limit = byte_size_arg(args, "--memory-limit", 0);
+    if (memory_limit > 0 && estimated_memory > memory_limit) {
+        throw Error("estimated training working set " + format_bytes(estimated_memory) +
+                    " exceeds --memory-limit " + format_bytes(memory_limit) +
+                    "; reduce dimensions/context or increase the limit");
+    }
+    log_info("Train:Memory", "estimated_working_set={} params={} optimizer=f32 AdamW",
+             format_bytes(estimated_memory), config.parameter_count());
     const int checkpoint_every = std::max(0, int_arg(args, "--checkpoint-every", 1));
     const fs::path checkpoint_dir = args.values.count("--checkpoint-dir")
                                         ? path_from_utf8(args.get("--checkpoint-dir"))
@@ -1106,9 +1241,12 @@ int command_train(const ParsedArgs& args) {
 
     if (args.flag("--print-config")) {
         std::printf("{\"arch\":\"transformer\",\"vocab\":%u,\"context\":%u,\"embd\":%u,\"heads\":%u,"
-                    "\"layers\":%u,\"ffn\":%u,\"epochs\":%d,\"batch\":%d,\"lr\":%g,\"weight_decay\":%g,"
+                    "\"layers\":%u,\"ffn\":%u,\"parameters\":%llu,\"estimated_train_bytes\":%llu,"
+                    "\"epochs\":%d,\"batch\":%d,\"lr\":%g,\"weight_decay\":%g,"
                     "\"grad_clip\":%g,\"eval_split\":%g,\"seed\":%llu,\"windows\":%zu,\"steps\":%d}\n",
                     config.vocab, config.context, config.embd, config.heads, config.layers, config.ffn,
+                    static_cast<unsigned long long>(config.parameter_count()),
+                    static_cast<unsigned long long>(estimated_memory),
                     epochs, batch_size, base_lr, weight_decay, grad_clip, eval_split,
                     static_cast<unsigned long long>(seed), train_windows.size(), total_steps);
     }
@@ -1117,20 +1255,24 @@ int command_train(const ParsedArgs& args) {
     if (resume) {
         for (const auto& expert : resume->file.experts()) {
             if (expert.type != static_cast<std::uint32_t>(ExpertType::LoRA)) continue;
-            if (expert_training && expert.name == expert_name) {
-                throw Error("expert already exists in the resume model: " + expert_name);
-            }
             model.load_lora_expert(resume->file, expert.name);
         }
         model.set_active_experts({});
     }
-    if (expert_training) model.create_lora_expert(expert_name, expert_rank, seed);
+    if (expert_training) {
+        if (update_existing_expert) {
+            model.set_training_expert(expert_name);
+        } else {
+            model.create_lora_expert(expert_name, expert_rank, seed);
+        }
+    }
     const int requested_threads = int_arg(args, "--threads", 1);
     if (requested_threads > 1) {
-        log_warn("Train:Start", "parallel training is not implemented yet; ignoring --threads {}", requested_threads);
+        log_info("Train:Start", "matrix operations use {} worker threads", requested_threads);
     }
     log_info("Train:Start", "mode={} epochs={} batch={} windows={} steps={} lr={}",
-             expert_training ? "expert-lora" : (chat_training ? "chat" : "base"),
+             expert_training ? (update_existing_expert ? "expert-lora-update" : "expert-lora-create")
+                             : (chat_training ? "chat" : "base"),
              epochs, batch_size, train_windows.size(), total_steps, base_lr);
 
     std::mt19937_64 rng(seed);
@@ -1193,7 +1335,15 @@ int command_train(const ParsedArgs& args) {
     }
 
     const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - train_begin).count();
-    std::map<std::string, std::string> metadata = {
+    std::map<std::string, std::string> metadata;
+    if (resume) {
+        for (const auto& [key, value] : resume->file.metadata()) {
+            if (!key.starts_with("training.") && key != "name" && key != "created.unix") {
+                metadata.emplace(key, value);
+            }
+        }
+    }
+    metadata.insert({
         {"name", name},
         {"training.files", std::to_string(dataset.files.size())},
         {"training.bytes", std::to_string(dataset.bytes)},
@@ -1218,7 +1368,7 @@ int command_train(const ParsedArgs& args) {
         {"training.eval_loss", std::to_string(eval_loss)},
         {"training.seconds", std::to_string(elapsed)},
         {"created.unix", std::to_string(static_cast<long long>(std::time(nullptr)))},
-    };
+    });
     if (expert_training) {
         metadata["training.mode"] = "expert";
         metadata["training.expert"] = expert_name;
@@ -1237,12 +1387,82 @@ int command_train(const ParsedArgs& args) {
     return 0;
 }
 
+struct BenchMetrics {
+    int prefill_tokens = 0;
+    double prefill_seconds = 0.0;
+    double prefill_rate = 0.0;
+    int decode_tokens = 0;
+    double decode_seconds = 0.0;
+    double decode_rate = 0.0;
+};
+
+BenchMetrics measure_inference(LoadedModel& loaded, int requested_prefill, int requested_decode) {
+    BenchMetrics metrics;
+    const int context = static_cast<int>(loaded.model.config().context);
+    metrics.prefill_tokens = std::max(1, std::min(requested_prefill, context));
+    metrics.decode_tokens =
+        std::min(std::max(1, requested_decode),
+                 std::max(0, context - metrics.prefill_tokens));
+    std::mt19937_64 rng(1234);
+    std::uniform_int_distribution<int> distribution(
+        4, static_cast<int>(loaded.tokenizer.vocab_size()) - 1);
+    std::vector<int> history;
+    history.reserve(static_cast<std::size_t>(metrics.prefill_tokens + metrics.decode_tokens + 1));
+    for (int i = 0; i < metrics.prefill_tokens; ++i) history.push_back(distribution(rng));
+
+    const auto prefill_begin = std::chrono::steady_clock::now();
+    std::vector<float> logits = loaded.model.prefill(history);
+    const auto prefill_end = std::chrono::steady_clock::now();
+    metrics.prefill_seconds =
+        std::chrono::duration<double>(prefill_end - prefill_begin).count();
+
+    SamplerConfig sampler_config;
+    sampler_config.temperature = 0.01f;
+    sampler_config.top_k = 1;
+    sampler_config.top_p = 1.0f;
+    sampler_config.repetition_penalty = 1.0f;
+    Sampler sampler(sampler_config);
+    const auto decode_begin = std::chrono::steady_clock::now();
+    for (int i = 0; i < metrics.decode_tokens; ++i) {
+        const int token = sampler.pick(logits, history);
+        history.push_back(token);
+        logits = loaded.model.decode_token(token);
+    }
+    const auto decode_end = std::chrono::steady_clock::now();
+    metrics.decode_seconds = std::chrono::duration<double>(decode_end - decode_begin).count();
+    metrics.prefill_rate =
+        metrics.prefill_seconds > 0.0 ? metrics.prefill_tokens / metrics.prefill_seconds : 0.0;
+    metrics.decode_rate =
+        metrics.decode_seconds > 0.0 ? metrics.decode_tokens / metrics.decode_seconds : 0.0;
+    return metrics;
+}
+
+bool attach_benchmark_gpu(LoadedModel& loaded, std::unique_ptr<GpuBackend>& gpu) {
+    gpu = std::make_unique<GpuBackend>();
+    std::string error;
+    if (!gpu->initialize(error)) {
+        log_warn("GPU:Backend", "initialization failed ({}); using CPU", error);
+        gpu.reset();
+        return false;
+    }
+    if (!loaded.model.attach_gpu_backend(gpu.get())) {
+        log_warn("GPU:Backend", "no resident matrices uploaded; using CPU");
+        gpu.reset();
+        return false;
+    }
+    log_info("GPU:Backend", "adapter={} resident_matrices={} attention=cpu",
+             gpu->adapter_name(), loaded.model.gpu_matrix_count());
+    return true;
+}
+
 int command_bench(const ParsedArgs& args) {
     if (args.positional.size() < 2) throw Error("usage: cls bench <model.cls> [--prefill N] [--decode N]");
     const fs::path path = path_from_utf8(args.positional[1]);
     LoadedModel loaded = load_model(path, VerifyMode::Header);
     const BackendKind backend = Runtime::get().resolve_backend(args.get("--backend", "cpu"));
-    if (backend == BackendKind::Gpu) {
+    std::unique_ptr<GpuBackend> inference_gpu;
+    std::string backend_label = "cpu";
+    if (backend == BackendKind::Gpu && !args.flag("--inference")) {
         GpuBackend gpu;
         std::string error;
         if (!gpu.initialize(error)) throw Error("GPU initialization failed: " + error);
@@ -1277,55 +1497,523 @@ int command_bench(const ParsedArgs& args) {
                     format_duration(seconds).c_str(), gflops);
         return 0;
     }
-    const int prefill = std::max(1, int_arg(args, "--prefill", 128));
-    const int decode = std::max(1, int_arg(args, "--decode", 64));
-    const int context = static_cast<int>(loaded.model.config().context);
-    const int prefill_tokens = std::min(prefill, context);
-    std::mt19937_64 rng(1234);
-    std::uniform_int_distribution<int> distribution(4, static_cast<int>(loaded.tokenizer.vocab_size()) - 1);
-    std::vector<int> history;
-    history.reserve(static_cast<std::size_t>(prefill_tokens + decode + 1));
-    for (int i = 0; i < prefill_tokens; ++i) history.push_back(distribution(rng));
-
-    const auto prefill_begin = std::chrono::steady_clock::now();
-    std::vector<float> logits = loaded.model.logits(history);
-    const auto prefill_end = std::chrono::steady_clock::now();
-    const double prefill_seconds = std::chrono::duration<double>(prefill_end - prefill_begin).count();
-
-    SamplerConfig sampler_config;
-    sampler_config.temperature = 0.01f;
-    sampler_config.top_k = 1;
-    sampler_config.top_p = 1.0f;
-    sampler_config.repetition_penalty = 1.0f;
-    Sampler sampler(sampler_config);
-    const auto decode_begin = std::chrono::steady_clock::now();
-    for (int i = 0; i < decode; ++i) {
-        const int token = sampler.pick(logits, history);
-        history.push_back(token);
-        if (static_cast<int>(history.size()) > context) {
-            history.erase(history.begin(), history.begin() + (static_cast<int>(history.size()) - context));
-        }
-        logits = loaded.model.logits(history);
+    if (backend == BackendKind::Gpu) {
+        if (attach_benchmark_gpu(loaded, inference_gpu)) backend_label = "gpu";
     }
-    const auto decode_end = std::chrono::steady_clock::now();
-    const double decode_seconds = std::chrono::duration<double>(decode_end - decode_begin).count();
-    const double prefill_rate = prefill_seconds > 0.0 ? prefill_tokens / prefill_seconds : 0.0;
-    const double decode_rate = decode_seconds > 0.0 ? decode / decode_seconds : 0.0;
+    const BenchMetrics metrics = measure_inference(
+        loaded, int_arg(args, "--prefill", 128), int_arg(args, "--decode", 64));
 
     if (args.flag("--json")) {
-        std::printf("{\"backend\":\"cpu\",\"prefill_tokens\":%d,\"prefill_seconds\":%.6f,"
-                    "\"prefill_tokens_per_second\":%.3f,\"decode_tokens\":%d,\"decode_seconds\":%.6f,"
+        std::printf("{\"backend\":\"%s\",\"threads\":%d,\"prefill_tokens\":%d,"
+                    "\"prefill_seconds\":%.6f,\"prefill_tokens_per_second\":%.3f,"
+                    "\"decode_tokens\":%d,\"decode_seconds\":%.6f,"
                     "\"decode_tokens_per_second\":%.3f,\"time_to_first_token_seconds\":%.6f}\n",
-                    prefill_tokens, prefill_seconds, prefill_rate, decode, decode_seconds, decode_rate,
-                    prefill_seconds);
+                    backend_label.c_str(), ops::thread_count(), metrics.prefill_tokens,
+                    metrics.prefill_seconds, metrics.prefill_rate, metrics.decode_tokens,
+                    metrics.decode_seconds, metrics.decode_rate, metrics.prefill_seconds);
         return 0;
     }
-    std::printf("Backend        : cpu\n");
-    std::printf("Prefill        : %d tokens in %s (%.2f tok/s)\n", prefill_tokens,
-                format_duration(prefill_seconds).c_str(), prefill_rate);
-    std::printf("Decode         : %d tokens in %s (%.2f tok/s)\n", decode,
-                format_duration(decode_seconds).c_str(), decode_rate);
-    std::printf("Time to first  : %s\n", format_duration(prefill_seconds).c_str());
+    std::printf("Backend        : %s\n", backend_label.c_str());
+    std::printf("Threads        : %d\n", ops::thread_count());
+    std::printf("Prefill        : %d tokens in %s (%.2f tok/s)\n", metrics.prefill_tokens,
+                format_duration(metrics.prefill_seconds).c_str(), metrics.prefill_rate);
+    std::printf("Decode         : %d tokens in %s (%.2f tok/s)\n", metrics.decode_tokens,
+                format_duration(metrics.decode_seconds).c_str(), metrics.decode_rate);
+    std::printf("Time to first  : %s\n", format_duration(metrics.prefill_seconds).c_str());
+    return 0;
+}
+
+int command_eval(const ParsedArgs& args) {
+    if (args.positional.size() < 3) {
+        throw Error("usage: cls eval <model.cls> <dataset> [--chat-format user-assistant] [--batch N]");
+    }
+    const fs::path model_path = path_from_utf8(args.positional[1]);
+    const fs::path dataset_path = path_from_utf8(args.positional[2]);
+    const VerifyMode verify = args.flag("--full") ? VerifyMode::Full : VerifyMode::Header;
+    LoadedModel loaded = load_model(model_path, verify);
+    std::unique_ptr<GpuBackend> gpu_backend;
+    std::string backend_label = "cpu";
+    if (Runtime::get().resolve_backend(args.get("--backend", "cpu")) == BackendKind::Gpu) {
+        gpu_backend = std::make_unique<GpuBackend>();
+        std::string error;
+        if (!gpu_backend->initialize(error)) {
+            log_warn("GPU:Backend", "initialization failed ({}); using CPU", error);
+            gpu_backend.reset();
+        } else if (!loaded.model.attach_gpu_backend(gpu_backend.get())) {
+            log_warn("GPU:Backend", "no resident matrices uploaded; using CPU");
+            gpu_backend.reset();
+        } else {
+            backend_label = "gpu";
+        }
+    }
+    const DatasetText dataset = read_dataset(dataset_path);
+    std::vector<std::vector<int>> windows;
+    if (args.get("--chat-format") == "user-assistant") {
+        windows = build_example_windows(read_chat_examples(dataset.files), loaded.tokenizer,
+                                        loaded.model.config().context);
+    } else {
+        windows = build_file_windows(dataset.files, loaded.tokenizer, loaded.model.config().context,
+                                     loaded.model.config().context);
+    }
+    const std::size_t max_windows = static_cast<std::size_t>(
+        std::max(0, int_arg(args, "--max-windows", 0)));
+    if (max_windows > 0 && windows.size() > max_windows) windows.resize(max_windows);
+    if (windows.empty()) throw Error("dataset produced no evaluation windows");
+    const std::size_t batch_size = static_cast<std::size_t>(std::max(1, int_arg(args, "--batch", 8)));
+    double weighted_loss = 0.0;
+    std::uint64_t target_count = 0;
+    const auto begin = std::chrono::steady_clock::now();
+    for (std::size_t offset = 0; offset < windows.size(); offset += batch_size) {
+        const std::size_t end = std::min(windows.size(), offset + batch_size);
+        std::vector<std::vector<int>> batch(windows.begin() + static_cast<std::ptrdiff_t>(offset),
+                                            windows.begin() + static_cast<std::ptrdiff_t>(end));
+        std::uint64_t batch_targets = 0;
+        for (const auto& window : batch) {
+            if (window.size() > 1) batch_targets += window.size() - 1;
+        }
+        if (batch_targets == 0) continue;
+        const float loss = loaded.model.evaluate(batch);
+        weighted_loss += static_cast<double>(loss) * static_cast<double>(batch_targets);
+        target_count += batch_targets;
+    }
+    if (target_count == 0) throw Error("evaluation windows contain no target tokens");
+    const double loss = weighted_loss / static_cast<double>(target_count);
+    const double perplexity = loss < 700.0 ? std::exp(loss) : std::numeric_limits<double>::infinity();
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+    const double tokens_per_second = seconds > 0.0 ? static_cast<double>(target_count) / seconds : 0.0;
+    if (args.flag("--json")) {
+        std::printf("{\"backend\":\"%s\",\"model\":%s,\"dataset\":%s,\"windows\":%zu,"
+                    "\"target_tokens\":%llu,\"loss\":%.6f,\"perplexity\":%.6f,\"seconds\":%.6f,"
+                    "\"target_tokens_per_second\":%.3f}\n",
+                    backend_label.c_str(), json_string(path_to_utf8(model_path)).c_str(),
+                    json_string(path_to_utf8(dataset_path)).c_str(), windows.size(),
+                    static_cast<unsigned long long>(target_count), loss, perplexity, seconds,
+                    tokens_per_second);
+        return 0;
+    }
+    std::printf("Backend        : %s\n", backend_label.c_str());
+    std::printf("Model          : %s\n", path_to_utf8(model_path).c_str());
+    std::printf("Dataset        : %s\n", path_to_utf8(dataset_path).c_str());
+    std::printf("Windows        : %zu\n", windows.size());
+    std::printf("Target tokens  : %llu\n", static_cast<unsigned long long>(target_count));
+    std::printf("Loss           : %.6f\n", loss);
+    std::printf("Perplexity     : %.6f\n", perplexity);
+    std::printf("Throughput     : %.2f target tok/s\n", tokens_per_second);
+    return 0;
+}
+
+struct QualityReport {
+    std::size_t windows = 0;
+    std::uint64_t tokens = 0;
+    double loss = 0.0;
+};
+
+QualityReport measure_quality(const fs::path& model_path, const fs::path& dataset_path,
+                              std::size_t max_windows, std::string_view expert = {},
+                              bool chat_format = false) {
+    LoadedModel loaded = load_model(model_path, VerifyMode::Header);
+    if (!expert.empty()) loaded.model.load_lora_expert(loaded.file, expert);
+    DatasetText dataset = read_dataset(dataset_path);
+    auto windows = chat_format
+                       ? build_example_windows(read_chat_examples(dataset.files), loaded.tokenizer,
+                                               loaded.model.config().context)
+                       : build_file_windows(dataset.files, loaded.tokenizer,
+                                            loaded.model.config().context,
+                                            loaded.model.config().context);
+    if (max_windows > 0 && windows.size() > max_windows) windows.resize(max_windows);
+    if (windows.empty()) throw Error("quality check produced no evaluation windows");
+    QualityReport report;
+    report.windows = windows.size();
+    constexpr std::size_t kBatch = 8;
+    double weighted = 0.0;
+    for (std::size_t offset = 0; offset < windows.size(); offset += kBatch) {
+        const std::size_t end = std::min(windows.size(), offset + kBatch);
+        std::vector<std::vector<int>> batch;
+        batch.reserve(end - offset);
+        std::uint64_t batch_tokens = 0;
+        for (std::size_t i = offset; i < end; ++i) {
+            if (windows[i].size() > 1) batch_tokens += windows[i].size() - 1;
+            batch.push_back(std::move(windows[i]));
+        }
+        if (batch_tokens == 0) continue;
+        weighted += static_cast<double>(loaded.model.evaluate(batch)) *
+                    static_cast<double>(batch_tokens);
+        report.tokens += batch_tokens;
+    }
+    if (report.tokens == 0) throw Error("quality check found no target tokens");
+    report.loss = weighted / static_cast<double>(report.tokens);
+    return report;
+}
+
+int command_learn(const ParsedArgs& args) {
+    if (args.positional.size() < 3) {
+        throw Error("usage: cls learn <core-model.cls> <dataset> --expert <name> --output <model.cls>");
+    }
+    const fs::path core_path = path_from_utf8(args.positional[1]);
+    const fs::path dataset_path = path_from_utf8(args.positional[2]);
+    const std::string expert = args.require("--expert");
+    if (expert.empty() || expert == "auto" || expert == "none") {
+        throw Error("learn requires a concrete --expert name");
+    }
+    const fs::path output_path = path_from_utf8(args.require("--output"));
+    const fs::path eval_path = args.values.count("--eval-data")
+                                   ? path_from_utf8(args.get("--eval-data"))
+                                   : dataset_path;
+
+    ModelFile base = ModelFile::open(core_path, VerifyMode::Header);
+    const bool expert_exists =
+        std::any_of(base.experts().begin(), base.experts().end(),
+                    [&](const ExpertInfo& info) { return info.name == expert; });
+    log_info("Learn:Start", "expert={} mode={} core={} dataset={} eval={}", expert,
+             expert_exists ? "update" : "create", path_to_utf8(core_path),
+             path_to_utf8(dataset_path), path_to_utf8(eval_path));
+
+    const std::size_t max_windows = static_cast<std::size_t>(
+        std::max(0, int_arg(args, "--max-windows", 64)));
+    const QualityReport before =
+        measure_quality(core_path, eval_path, max_windows, expert_exists ? expert : "");
+
+    ParsedArgs train_args;
+    train_args.positional = {"train", path_to_utf8(dataset_path)};
+    train_args.values["--output"] = path_to_utf8(output_path);
+    train_args.values["--expert"] = expert;
+    train_args.values["--adapter"] = "lora";
+    train_args.values["--resume"] = path_to_utf8(core_path);
+    train_args.values["--epochs"] = args.get("--epochs", "2");
+    train_args.flags.insert("--freeze-core");
+    if (expert_exists) {
+        train_args.flags.insert("--update-expert");
+    } else if (args.values.count("--rank")) {
+        train_args.values["--rank"] = args.get("--rank");
+    }
+    for (const char* option : {"--lr", "--seed", "--batch", "--weight-decay", "--grad-clip",
+                               "--min-frequency", "--checkpoint-dir", "--checkpoint-every"}) {
+        if (args.values.count(option)) train_args.values[option] = args.get(option);
+    }
+    const int train_status = command_train(train_args);
+    if (train_status != 0) return train_status;
+
+    const QualityReport after = measure_quality(output_path, eval_path, max_windows, expert);
+    const double delta = before.loss > 0.0 ? (after.loss - before.loss) / before.loss : 0.0;
+    const double perplexity = after.loss < 700.0
+                                  ? std::exp(after.loss)
+                                  : std::numeric_limits<double>::infinity();
+    log_info("Learn:Quality",
+             "dataset={} windows={} tokens={} before={:.6f} after={:.6f} delta={:+.2f}% perplexity={:.3f}",
+             path_to_utf8(eval_path), after.windows,
+             static_cast<unsigned long long>(after.tokens), before.loss, after.loss, delta * 100.0,
+             perplexity);
+    log_info("Learn:Done", "expert={} output={}", expert, path_to_utf8(output_path));
+    if (args.flag("--require-improvement") && after.loss >= before.loss) {
+        log_error("Learn:Gate", "quality did not improve ({:.6f} -> {:.6f}); keeping output for inspection",
+                  before.loss, after.loss);
+        return 1;
+    }
+    return 0;
+}
+
+int command_benchmark(const ParsedArgs& args) {
+    if (args.positional.size() < 2) {
+        throw Error("usage: cls benchmark <model.cls> [--dataset <path>] [--prefill N] [--decode N]");
+    }
+    const fs::path model_path = path_from_utf8(args.positional[1]);
+    LoadedModel loaded = load_model(model_path, VerifyMode::Header);
+    const TransformerConfig config = loaded.model.config();
+    std::uint64_t file_bytes = 0;
+    try {
+        file_bytes = fs::file_size(model_path);
+    } catch (const std::exception&) {
+        file_bytes = 0;
+    }
+    const std::uint64_t weight_bytes =
+        static_cast<std::uint64_t>(config.parameter_count()) * sizeof(float);
+    const std::uint64_t training_bytes = estimate_training_memory(config);
+
+    const std::string backend_choice = args.get("--backend", "both");
+    if (backend_choice != "cpu" && backend_choice != "gpu" && backend_choice != "both") {
+        throw Error("benchmark --backend expects cpu, gpu or both");
+    }
+    const int requested_prefill = int_arg(args, "--prefill", 128);
+    const int requested_decode = int_arg(args, "--decode", 64);
+
+    BenchMetrics cpu_metrics;
+    bool have_cpu = backend_choice != "gpu";
+    if (have_cpu) cpu_metrics = measure_inference(loaded, requested_prefill, requested_decode);
+
+    BenchMetrics gpu_metrics;
+    bool have_gpu = false;
+    std::string gpu_error;
+    if (backend_choice != "cpu") {
+        std::unique_ptr<GpuBackend> gpu;
+        if (attach_benchmark_gpu(loaded, gpu)) {
+            gpu_metrics = measure_inference(loaded, requested_prefill, requested_decode);
+            have_gpu = true;
+            loaded.model.detach_gpu_backend();
+            gpu.reset();
+        } else {
+            gpu_error = "no usable D3D12 adapter or upload failed";
+        }
+    }
+    if (backend_choice == "gpu" && !have_gpu) {
+        // The suite still needs numbers, so fall back to the CPU path.
+        cpu_metrics = measure_inference(loaded, requested_prefill, requested_decode);
+        have_cpu = true;
+    }
+
+    bool have_quality = false;
+    QualityReport quality;
+    fs::path dataset_path;
+    if (args.values.count("--dataset") != 0) {
+        dataset_path = path_from_utf8(args.get("--dataset"));
+        const std::size_t max_windows = static_cast<std::size_t>(
+            std::max(0, int_arg(args, "--max-windows", 0)));
+        quality = measure_quality(model_path, dataset_path, max_windows, "",
+                                  args.get("--chat-format") == "user-assistant");
+        have_quality = true;
+    }
+
+    auto metrics_json = [](const BenchMetrics& m) {
+        char buffer[256];
+        std::snprintf(buffer, sizeof(buffer),
+                      "{\"prefill_tokens\":%d,\"prefill_seconds\":%.6f,"
+                      "\"prefill_tokens_per_second\":%.3f,\"decode_tokens\":%d,"
+                      "\"decode_seconds\":%.6f,\"decode_tokens_per_second\":%.3f}",
+                      m.prefill_tokens, m.prefill_seconds, m.prefill_rate, m.decode_tokens,
+                      m.decode_seconds, m.decode_rate);
+        return std::string(buffer);
+    };
+    auto metrics_line = [](const char* label, const BenchMetrics& m) {
+        char buffer[256];
+        std::snprintf(buffer, sizeof(buffer),
+                      "%-14s : prefill %d tok in %s (%.2f tok/s), decode %d tok in %s (%.2f tok/s)",
+                      label, m.prefill_tokens, format_duration(m.prefill_seconds).c_str(),
+                      m.prefill_rate, m.decode_tokens, format_duration(m.decode_seconds).c_str(),
+                      m.decode_rate);
+        return std::string(buffer);
+    };
+
+    if (args.flag("--json")) {
+        std::printf("{\"model\":%s,\"params\":%d,\"file_bytes\":%llu,\"weight_bytes\":%llu,"
+                    "\"training_memory_bytes\":%llu,\"threads\":%d,\"cpu\":%s,\"gpu\":%s,"
+                    "\"quality\":",
+                    json_string(path_to_utf8(model_path)).c_str(),
+                    static_cast<int>(config.parameter_count()),
+                    static_cast<unsigned long long>(file_bytes),
+                    static_cast<unsigned long long>(weight_bytes),
+                    static_cast<unsigned long long>(training_bytes), ops::thread_count(),
+                    have_cpu ? metrics_json(cpu_metrics).c_str() : "null",
+                    have_gpu ? metrics_json(gpu_metrics).c_str() : "null");
+        if (have_quality) {
+            const double perplexity = quality.loss < 700.0
+                                          ? std::exp(quality.loss)
+                                          : std::numeric_limits<double>::infinity();
+            std::printf("{\"dataset\":%s,\"windows\":%zu,\"target_tokens\":%llu,"
+                        "\"loss\":%.6f,\"perplexity\":%.6f}}\n",
+                        json_string(path_to_utf8(dataset_path)).c_str(), quality.windows,
+                        static_cast<unsigned long long>(quality.tokens), quality.loss,
+                        perplexity);
+        } else {
+            std::printf("null}\n");
+        }
+        return 0;
+    }
+
+    std::printf("Model          : %s\n", path_to_utf8(model_path).c_str());
+    std::printf("Parameters     : %d\n", static_cast<int>(config.parameter_count()));
+    std::printf("File size      : %s\n", format_bytes(file_bytes).c_str());
+    std::printf("Weights (F32)  : %s\n", format_bytes(weight_bytes).c_str());
+    std::printf("Training memory: %s\n", format_bytes(training_bytes).c_str());
+    std::printf("Threads        : %d\n", ops::thread_count());
+    if (have_quality) {
+        const double perplexity = quality.loss < 700.0
+                                      ? std::exp(quality.loss)
+                                      : std::numeric_limits<double>::infinity();
+        std::printf("Dataset        : %s\n", path_to_utf8(dataset_path).c_str());
+        std::printf("Quality        : loss %.6f, perplexity %.6f (%zu windows, %llu targets)\n",
+                    quality.loss, perplexity, quality.windows,
+                    static_cast<unsigned long long>(quality.tokens));
+    }
+    if (have_cpu) std::printf("%s\n", metrics_line("CPU", cpu_metrics).c_str());
+    if (have_gpu) {
+        std::printf("%s\n", metrics_line("GPU", gpu_metrics).c_str());
+    } else {
+        std::printf("GPU            : unavailable (%s)\n", gpu_error.c_str());
+    }
+    return 0;
+}
+
+std::uint16_t float_to_half_bits(float value) {
+    std::uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    const std::uint32_t sign = (bits >> 16) & 0x8000u;
+    const std::int32_t exponent = static_cast<std::int32_t>((bits >> 23) & 0xFFu) - 127 + 15;
+    std::uint32_t mantissa = bits & 0x7FFFFFu;
+    if (exponent <= 0) {
+        if (exponent < -10) return static_cast<std::uint16_t>(sign);
+        mantissa |= 0x800000u;
+        const int shift = 14 - exponent;
+        std::uint32_t rounded = mantissa >> shift;
+        const std::uint32_t remainder = mantissa & ((1u << shift) - 1u);
+        if (remainder > (1u << (shift - 1))) ++rounded;
+        return static_cast<std::uint16_t>(sign | rounded);
+    }
+    if (exponent >= 31) return static_cast<std::uint16_t>(sign | 0x7C00u);
+    std::uint32_t rounded = mantissa >> 13;
+    const std::uint32_t remainder = mantissa & 0x1FFFu;
+    if (remainder > 0x1000u) ++rounded;
+    if (rounded == 0x400u) {
+        rounded = 0;
+        if (exponent + 1 >= 31) return static_cast<std::uint16_t>(sign | 0x7C00u);
+        return static_cast<std::uint16_t>(sign | (static_cast<std::uint32_t>(exponent + 1) << 10));
+    }
+    return static_cast<std::uint16_t>(sign | (static_cast<std::uint32_t>(exponent) << 10) | rounded);
+}
+
+std::vector<std::uint8_t> quantize_tensor(const std::vector<float>& values, DType dtype) {
+    const std::size_t blocks = (values.size() + 31) / 32;
+    const std::size_t block_bytes = dtype == DType::Q8_0 ? 34 : 18;
+    std::vector<std::uint8_t> output(blocks * block_bytes, 0);
+    for (std::size_t block = 0; block < blocks; ++block) {
+        const std::size_t start = block * 32;
+        const std::size_t end = std::min(start + 32, values.size());
+        float max_abs = 0.0f;
+        for (std::size_t i = start; i < end; ++i) max_abs = std::max(max_abs, std::abs(values[i]));
+        const float divisor = dtype == DType::Q8_0 ? 127.0f : 7.0f;
+        const float scale = max_abs > 0.0f ? max_abs / divisor : 0.0f;
+        const std::uint16_t scale_bits = float_to_half_bits(scale);
+        std::uint8_t* block_data = output.data() + block * block_bytes;
+        std::memcpy(block_data, &scale_bits, sizeof(scale_bits));
+        if (dtype == DType::Q8_0) {
+            auto* q = reinterpret_cast<std::int8_t*>(block_data + sizeof(scale_bits));
+            for (std::size_t i = start; i < end; ++i) {
+                const long quantized = scale > 0.0f ? std::lround(values[i] / scale) : 0;
+                q[i - start] = static_cast<std::int8_t>(std::clamp<long>(quantized, -127, 127));
+            }
+        } else {
+            for (std::size_t i = start; i < end; i += 2) {
+                const auto pack = [&](std::size_t index) -> std::uint8_t {
+                    if (index >= end) return 0;
+                    const long quantized = scale > 0.0f ? std::lround(values[index] / scale) : 0;
+                    const long clamped = std::clamp<long>(quantized, -8, 7);
+                    return static_cast<std::uint8_t>(clamped & 0x0F);
+                };
+                block_data[2 + (i - start) / 2] =
+                    static_cast<std::uint8_t>(pack(i) | (pack(i + 1) << 4));
+            }
+        }
+    }
+    return output;
+}
+
+int command_quantize(const ParsedArgs& args) {
+    if (args.positional.size() < 2) {
+        throw Error("usage: cls quantize <input.cls> --output <output.cls> [--dtype q8_0|q4_0]");
+    }
+    const fs::path input_path = path_from_utf8(args.positional[1]);
+    const fs::path output_path = path_from_utf8(args.require("--output"));
+    const std::string dtype_text = args.get("--dtype", "q8_0");
+    DType target_dtype;
+    if (!dtype_from_name(dtype_text.c_str(), target_dtype) ||
+        (target_dtype != DType::Q8_0 && target_dtype != DType::Q4_0)) {
+        throw Error("--dtype must be q8_0 or q4_0");
+    }
+    const std::uint64_t min_elements = u64_arg(args, "--min-elements", 64);
+    ModelFile model = ModelFile::open(input_path, VerifyMode::Full);
+    ModelWriter writer;
+    writer.set_metadata(model.metadata());
+    writer.set_tokenizer(model.tokenizer_section());
+    std::uint64_t quantized_count = 0;
+    std::uint64_t original_bytes = 0;
+    std::uint64_t quantized_bytes = 0;
+    for (const auto& tensor : model.tensors()) {
+        original_bytes += tensor.size;
+        if (tensor.shape.size() >= 2 && tensor.element_count() >= min_elements) {
+            const std::vector<float> values = model.tensor_as_f32(tensor.name);
+            const std::vector<std::uint8_t> bytes = quantize_tensor(values, target_dtype);
+            writer.add_tensor(tensor.name, target_dtype, tensor.shape, bytes.data(), bytes.size());
+            quantized_bytes += bytes.size();
+            ++quantized_count;
+        } else {
+            writer.add_tensor(tensor.name, tensor.dtype, tensor.shape, tensor.data, tensor.size);
+            quantized_bytes += tensor.size;
+        }
+    }
+    for (const auto& expert : model.experts()) writer.add_expert(expert);
+    std::map<std::string, std::string> metadata = model.metadata();
+    metadata["quantization.dtype"] = dtype_name(target_dtype);
+    metadata["quantization.source"] = path_to_utf8(input_path);
+    writer.set_metadata(std::move(metadata));
+    if (!output_path.parent_path().empty()) fs::create_directories(output_path.parent_path());
+    writer.save(output_path);
+    log_info("Quantize:Done", "tensors={} dtype={} original={} quantized={} output={}",
+             quantized_count, dtype_name(target_dtype), format_bytes(original_bytes),
+             format_bytes(quantized_bytes), path_to_utf8(output_path));
+    return 0;
+}
+
+int command_registry(const ParsedArgs& args) {
+    if (args.positional.size() < 2) {
+        throw Error("usage: cls registry <list|add|remove> [model.cls] [--alias <name>] [--registry <file>]");
+    }
+    const std::string action = args.positional[1];
+    const fs::path registry_path = path_from_utf8(args.get("--registry", "models/registry.tsv"));
+    using Entry = std::pair<std::string, std::string>;
+    std::vector<Entry> entries;
+    if (fs::exists(registry_path)) {
+        std::ifstream input(registry_path, std::ios::binary);
+        if (!input) throw Error("cannot read registry: " + path_to_utf8(registry_path));
+        std::string line;
+        while (std::getline(input, line)) {
+            if (line.empty()) continue;
+            const auto separator = line.find('\t');
+            if (separator == std::string::npos) throw Error("invalid model registry entry");
+            entries.emplace_back(line.substr(0, separator), line.substr(separator + 1));
+        }
+    }
+    if (action == "list") {
+        if (entries.empty()) {
+            std::printf("No models registered in %s\n", path_to_utf8(registry_path).c_str());
+            return 0;
+        }
+        for (const auto& [alias, stored_path] : entries) {
+            const fs::path model_path = path_from_utf8(stored_path);
+            std::error_code ec;
+            const auto bytes = fs::file_size(model_path, ec);
+            std::printf("%-20s %-8s %s\n", alias.c_str(),
+                        ec ? "missing" : format_bytes(bytes).c_str(), stored_path.c_str());
+        }
+        return 0;
+    }
+    if (action == "add") {
+        if (args.positional.size() < 3) throw Error("usage: cls registry add <model.cls> --alias <name>");
+        const std::string alias = args.require("--alias");
+        if (alias.empty() || alias.find_first_of("\t\r\n") != std::string::npos) {
+            throw Error("registry alias must be non-empty and contain no tabs or newlines");
+        }
+        const fs::path model_path = fs::absolute(path_from_utf8(args.positional[2])).lexically_normal();
+        ModelFile checked = ModelFile::open(model_path, VerifyMode::Full);
+        (void)checked;
+        const auto existing = std::find_if(entries.begin(), entries.end(),
+                                           [&](const Entry& entry) { return entry.first == alias; });
+        if (existing != entries.end()) throw Error("registry alias already exists: " + alias);
+        entries.emplace_back(alias, path_to_utf8(model_path));
+    } else if (action == "remove") {
+        const std::string alias = args.require("--alias");
+        const auto old_size = entries.size();
+        entries.erase(std::remove_if(entries.begin(), entries.end(),
+                                     [&](const Entry& entry) { return entry.first == alias; }),
+                      entries.end());
+        if (entries.size() == old_size) throw Error("registry alias not found: " + alias);
+    } else {
+        throw Error("unknown registry action '" + action + "' (expected list, add or remove)");
+    }
+    if (!registry_path.parent_path().empty()) fs::create_directories(registry_path.parent_path());
+    std::ofstream output(registry_path, std::ios::binary | std::ios::trunc);
+    if (!output) throw Error("cannot write registry: " + path_to_utf8(registry_path));
+    for (const auto& [alias, stored_path] : entries) output << alias << '\t' << stored_path << '\n';
+    if (!output) throw Error("failed while writing registry");
+    std::printf("Registry updated: %s (%zu model(s))\n",
+                path_to_utf8(registry_path).c_str(), entries.size());
     return 0;
 }
 
@@ -1405,7 +2093,12 @@ int main(int argc, char** argv) {
         if (command == "detokenize") return command_detokenize(args);
         if (command == "run") return command_run(args);
         if (command == "train") return command_train(args);
+        if (command == "learn") return command_learn(args);
+        if (command == "benchmark") return command_benchmark(args);
         if (command == "bench") return command_bench(args);
+        if (command == "eval") return command_eval(args);
+        if (command == "quantize") return command_quantize(args);
+        if (command == "registry") return command_registry(args);
         if (command == "diff") return command_diff(args);
         throw Error("unknown command '" + command + "' (run 'cls --help')");
     } catch (const std::exception& error) {
