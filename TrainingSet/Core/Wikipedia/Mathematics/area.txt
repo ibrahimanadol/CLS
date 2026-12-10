@@ -1,0 +1,115 @@
+Area
+
+Size of a two-dimensional surface
+This article is about the geometric quantity. For other uses, see Area (disambiguation).
+Area is the measure of a region 's size on a surface. The area of a plane region or plane area refers to the area of a shape or planar lamina, while surface area refers to the area of an open surface or the boundary of a three-dimensional object. Area can be understood as the amount of material with a given thickness that would be necessary to fashion a model of the shape, or the amount of paint necessary to cover the surface with a single coat. It is the two-dimensional analogue of the length of a curve (a one-dimensional concept) or the volume of a solid (a three-dimensional concept).
+Two different regions may have the same area (as in squaring the circle ); by synecdoche, "area" sometimes is used to refer to the region, as in a " polygonal area ".
+The area of a shape can be measured by comparing the shape to squares of a fixed size. In the International System of Units (SI), the standard unit of area is the square metre (written as m ), which is the area of a square whose sides are one metre long. A shape with an area of three square metres would have the same area as three such squares. In mathematics, the unit square is defined to have area one, and the area of any other shape or surface is a dimensionless real number.
+There are several well-known formulas for the areas of simple shapes such as triangles, rectangles, and circles. Using these formulas, the area of any polygon can be found by dividing the polygon into triangles. For shapes with curved boundaries, calculus is usually required to compute the area. In all, the problem of determining the area of plane figures was a major motivation for the historical development of calculus.
+For a solid shape such as a sphere, cone, or cylinder, the area of its boundary surface is called the surface area. Formulas for the surface areas of simple shapes were computed by the ancient Greeks, but computing the surface area of a more complicated shape usually requires multivariable calculus.
+Area plays an important role in modern mathematics. In addition to its obvious importance in geometry and calculus, area is related to the definition of determinants in linear algebra, and is a basic property of surfaces in differential geometry. In analysis, the area of a subset of the plane is defined using Lebesgue measure, though not every subset is measurable if one supposes the axiom of choice. In general, area in higher mathematics is seen as a special case of volume for two-dimensional regions.
+Area can be defined through the use of axioms, defining it as a function of a collection of certain plane figures to the set of real numbers. It can be proved that such a function exists.
+Formal definition
+See also: Jordan measure
+An approach to defining what is meant by "area" is through axioms. "Area" can be defined as a function from a collection M of a special kinds of plane figures (termed measurable sets) to the set of real numbers, which satisfies the following properties:
+For all S in M, a ( S ) ≥ 0.
+If S and T are in M then so are S ∪ T and S ∩ T, and also a ( S ∪ T ) = a ( S ) + a ( T ) − a ( S ∩ T ).
+If S and T are in M with S ⊆ T then T − S is in M and a ( T − S ) = a ( T ) − a ( S ).
+If a set S is in M and S is congruent to T then T is also in M and a ( S ) = a ( T ).
+Every rectangle R is in M. If the rectangle has length h and breadth k then a ( R ) = hk.
+Let Q be a set enclosed between two step regions S and T. A step region is formed from a finite union of adjacent rectangles resting on a common base, i.e. S ⊆ Q ⊆ T. If there is a unique number c such that a ( S ) ≤ c ≤ a ( T ) for all such step regions S and T, then a ( Q ) = c.
+It can be proved that such an area function actually exists.
+Units
+Every unit of length has a corresponding unit of area, namely the area of a square with the given side length. Thus areas can be measured in square metres (m ), square centimetres (cm ), square millimetres (mm ), square kilometres (km ), square feet (ft ), square yards (yd ), square miles (mi ), and so forth. Algebraically, these units can be thought of as the squares of the corresponding length units.
+The SI unit of area is the square metre, which is considered an SI derived unit.
+Conversions
+Calculation of the area of a square whose length and width are 1 metre:
+1 metre × 1 metre = 1 m
+and so, a rectangle with different sides (say length of 3 metres and width of 2 metres) has an area in square units that can be calculated as:
+3 metres × 2 metres = 6 m. This is equivalent to 6 million square millimetres. Other useful conversions are:
+1 square kilometre = 1,000,000 square metres
+1 square metre = 10,000 square centimetres = 1,000,000 square millimetres
+1 square centimetre = 100 square millimetres.
+Non-metric units
+In non-metric units, the conversion between two square units is the square of the conversion between the corresponding length units.
+1 foot = 12 inches,
+the relationship between square feet and square inches is
+1 square foot = 144 square inches,
+where 144 = 12 = 12 × 12. Similarly:
+1 square yard = 9 square feet
+1 square mile = 3,097,600 square yards = 27,878,400 square feet
+In addition, conversion factors include:
+1 square inch = 6.4516 square centimetres
+1 square foot = 0.092 903 04 square metres
+1 square yard = 0.836 127 36 square metres
+1 square mile = 2.589 988 110 336 square kilometres
+Other units including historical
+See also: Category:Units of area
+There are several other common units for area. The are was the original unit of area in the metric system, with:
+1 are = 100 square metres
+Though the are has fallen out of use, the hectare is still commonly used to measure land:
+1 hectare = 100 ares = 10,000 square metres = 0.01 square kilometres
+Other uncommon metric units of area include the tetrad, the hectad, and the myriad.
+The acre is also commonly used to measure land areas, where
+1 acre = 4,840 square yards = 43,560 square feet.
+An acre is approximately 40% of a hectare.
+On the atomic scale, area is measured in units of barns, such that:
+1 barn = 10 square meters.
+The barn is commonly used in describing the cross-sectional area of interaction in nuclear physics.
+In South Asia (mainly Indians), although the countries use SI units as official, many South Asians still use traditional units. Each administrative division has its own area unit, some of them have same names, but with different values. There is no official consensus about the traditional units values. Thus, the conversions between the SI units and the traditional units may have different results, depending on what reference that has been used.
+Some traditional South Asian units that have fixed value:
+1 killa = 1 acre
+1 ghumaon = 1 acre
+1 kanal = 0.125 acre (1 acre = 8 kanal)
+1 decimal = 48.4 square yards
+1 chatak = 180 square feet
+History
+Circle area
+Area of a circle § History
+In the 5th century BCE, Hippocrates of Chios was the first to show that the area of a disk (the region enclosed by a circle) is proportional to the square of its diameter, as part of his quadrature of the lune of Hippocrates, but did not identify the constant of proportionality. Eudoxus of Cnidus, also in the 5th century BCE, also found that the area of a disk is proportional to its radius squared.
+Subsequently, Book I of Euclid's Elements dealt with equality of areas between two-dimensional figures. The mathematician Archimedes used the tools of Euclidean geometry to show that the area inside a circle is equal to that of a right triangle whose base has the length of the circle's circumference and whose height equals the circle's radius, in his book Measurement of a Circle. (The circumference is 2 π r, and the area of a triangle is half the base times the height, yielding the area π r for the disk.) Archimedes approximated the value of π (and hence the area of a unit-radius circle) with his doubling method, in which he inscribed a regular triangle in a circle and noted its area, then doubled the number of sides to give a regular hexagon, then repeatedly doubled the number of sides as the polygon's area got closer and closer to that of the circle (and did the same with circumscribed polygons ).
+Triangle area
+This section is an excerpt from Area of a triangle § History. edit
+In 300 BCE Greek mathematician Euclid proved that the area of a triangle is half that of a parallelogram with the same base and height in his book Elements of Geometry. Heron of Alexandria found what is known as Heron's formula for the area of a triangle in terms of its sides, and a proof can be found in his book, Metrica, written around 60 CE. It has been suggested that Archimedes knew the formula over two centuries earlier, and since Metrica is a collection of the mathematical knowledge available in the ancient world, it is possible that the formula predates the reference given in that work.
+In 499 CE Aryabhata, a mathematician - astronomer from the classical age of Indian mathematics and Indian astronomy, expressed the area of a triangle as one-half the base times the height in the Aryabhatiya.
+A formula equivalent to Heron's was discovered by the Chinese independently of the Greeks. It was published in 1247 in Shushu Jiuzhang (" Mathematical Treatise in Nine Sections "), written by Qin Jiushao.
+Quadrilateral area
+In the 7th century CE, Brahmagupta developed a formula, now known as Brahmagupta's formula, for the area of a cyclic quadrilateral (a quadrilateral inscribed in a circle) in terms of its sides. In 1842, the German mathematicians Carl Anton Bretschneider and Karl Georg Christian von Staudt independently found a formula, known as Bretschneider's formula, for the area of any quadrilateral.
+General polygon area
+The development of Cartesian coordinates by René Descartes in the 17th century allowed the development of the surveyor's formula for the area of any polygon with known vertex locations by Gauss in the 19th century.
+Areas determined using calculus
+The development of integral calculus in the late 17th century provided tools that could subsequently be used for computing more complicated areas, such as the area of an ellipse and the surface areas of various curved three-dimensional objects.
+Area formulas
+Polygon formulas
+Polygon § Area
+For a non-self-intersecting ( simple ) polygon, the Cartesian coordinates ( x i, y i ) ( i = 0, 1,..., n − 1 ) of whose n vertices are known, the area is given by the surveyor's formula:
+A = 1 2 | ∑ i = 0 n − 1 ( x i y i + 1 − x i + 1 y i ) |
+where when i = n − 1, then i + 1 is expressed as modulus n and so refers to 0.
+Rectangles
+The most basic area formula is the formula for the area of a rectangle. Given a rectangle with length l and width w, the formula for the area is:
+A = lw (rectangle).
+That is, the area of the rectangle is the length multiplied by the width. As a special case, as l = w in the case of a square, the area of a square with side length s is given by the formula:
+A = s (square).
+The formula for the area of a rectangle follows directly from the basic properties of area, and is sometimes taken as a definition or axiom. On the other hand, if geometry is developed before arithmetic, this formula can be used to define multiplication of real numbers.
+Dissection, parallelograms, and triangles
+Triangle area and Parallelogram § Area formula
+Most other simple formulas for area follow from the method of dissection. This involves cutting a shape into pieces, whose areas must sum to the area of the original shape. For an example, any parallelogram can be subdivided into a trapezoid and a right triangle, as shown in figure to the left. If the triangle is moved to the other side of the trapezoid, then the resulting figure is a rectangle. It follows that the area of the parallelogram is the same as the area of the rectangle:
+A = bh (parallelogram).
+However, the same parallelogram can also be cut along a diagonal into two congruent triangles, as shown in the figure to the right. It follows that the area of each triangle is half the area of the parallelogram:
+A = 1 2 b h (triangle).
+Similar arguments can be used to find area formulas for the trapezoid as well as more complicated polygons.
+Area of curved shapes
+Circles
+Area of a circle
+The formula for the area of a circle (more properly called the area enclosed by a circle or the area of a disk ) is based on a similar method. Given a circle of radius r, it is possible to partition the circle into sectors, as shown in the figure to the right. Each sector is approximately triangular in shape, and the sectors can be rearranged to form an approximate parallelogram. The height of this parallelogram is r, and the width is half the circumference of the circle, or π r. Thus, the total area of the circle is π r:
+A = π r (circle).
+Though the dissection used in this formula is only approximate, the error becomes smaller and smaller as the circle is partitioned into more and more sectors. The limit of the areas of the approximate parallelograms is exactly π r, which is the area of the circle.
+This argument is actually a simple application of the ideas of calculus. In ancient times, the method of exhaustion was used in a similar way to find the area of the circle, and this method is now recognized as a precursor to integral calculus. Using modern methods, the area of a circle can be computed using a definite integral:
+A = 2 ∫ − r r r 2 − x 2 d x = π r 2.
+Ellipses
+Ellipse § Area
+The formula for the area enclosed by an ellipse is related to the formula of a circle; for an ellipse with semi-major and semi-minor axes x and y the formula is:
+A = π x y.
+Non-planar surface area
+Surface area
+[Article extract shortened for training.]

@@ -80,7 +80,95 @@ $articles = @(
     @{ Topic = "English"; Title = "English language" },
     @{ Topic = "English"; Title = "Grammar" },
     @{ Topic = "English"; Title = "Reading" },
-    @{ Topic = "English"; Title = "Writing" }
+    @{ Topic = "English"; Title = "Writing" },
+    @{ Topic = "English"; Title = "Reading comprehension" },
+    @{ Topic = "English"; Title = "Punctuation" },
+    @{ Topic = "English"; Title = "Sentence (linguistics)" },
+    @{ Topic = "English"; Title = "Paragraph" },
+    @{ Topic = "English"; Title = "Essay" },
+
+    @{ Topic = "DailyLife"; Title = "Time management" },
+    @{ Topic = "DailyLife"; Title = "Cooking" },
+    @{ Topic = "DailyLife"; Title = "Home appliance" },
+    @{ Topic = "DailyLife"; Title = "Personal finance" },
+    @{ Topic = "DailyLife"; Title = "Travel" },
+    @{ Topic = "DailyLife"; Title = "Gardening" },
+
+    @{ Topic = "Health"; Title = "Hygiene" },
+    @{ Topic = "Health"; Title = "Vaccine" },
+    @{ Topic = "Health"; Title = "Cardiovascular disease" },
+    @{ Topic = "Health"; Title = "Diabetes" },
+    @{ Topic = "Health"; Title = "Asthma" },
+    @{ Topic = "Health"; Title = "Cardiopulmonary resuscitation" },
+    @{ Topic = "Health"; Title = "Healthy diet" },
+    @{ Topic = "Health"; Title = "Sleep hygiene" },
+
+    @{ Topic = "Mathematics"; Title = "Addition" },
+    @{ Topic = "Mathematics"; Title = "Subtraction" },
+    @{ Topic = "Mathematics"; Title = "Multiplication" },
+    @{ Topic = "Mathematics"; Title = "Division (mathematics)" },
+    @{ Topic = "Mathematics"; Title = "Decimal" },
+    @{ Topic = "Mathematics"; Title = "Ratio" },
+    @{ Topic = "Mathematics"; Title = "Equation" },
+    @{ Topic = "Mathematics"; Title = "Area" },
+
+    @{ Topic = "Safety"; Title = "Fire safety" },
+    @{ Topic = "Safety"; Title = "Road traffic safety" },
+    @{ Topic = "Safety"; Title = "Internet safety" },
+    @{ Topic = "Safety"; Title = "Emergency management" },
+    @{ Topic = "Safety"; Title = "Water safety" },
+    @{ Topic = "Safety"; Title = "Poison" },
+
+    @{ Topic = "Science"; Title = "Photosynthesis" },
+    @{ Topic = "Science"; Title = "Cell (biology)" },
+    @{ Topic = "Science"; Title = "DNA" },
+    @{ Topic = "Science"; Title = "Atom" },
+    @{ Topic = "Science"; Title = "Chemical reaction" },
+    @{ Topic = "Science"; Title = "Newton's laws of motion" },
+    @{ Topic = "Science"; Title = "Planet" },
+    @{ Topic = "Science"; Title = "Weather" },
+    @{ Topic = "Science"; Title = "Volcano" },
+    @{ Topic = "Science"; Title = "Biodiversity" },
+
+    @{ Topic = "Society"; Title = "Social skills" },
+    @{ Topic = "Society"; Title = "Empathy" },
+    @{ Topic = "Society"; Title = "Conflict resolution" },
+    @{ Topic = "Society"; Title = "Etiquette" },
+    @{ Topic = "Society"; Title = "Teamwork" },
+    @{ Topic = "Society"; Title = "Education" },
+
+    @{ Topic = "Thinking"; Title = "Logic" },
+    @{ Topic = "Thinking"; Title = "Critical thinking" },
+    @{ Topic = "Thinking"; Title = "Problem solving" },
+    @{ Topic = "Thinking"; Title = "Decision-making" },
+    @{ Topic = "Thinking"; Title = "Study skills" },
+    @{ Topic = "Thinking"; Title = "Cognitive bias" },
+
+    @{ Topic = "Technology"; Title = "Algorithm" },
+    @{ Topic = "Technology"; Title = "Software" },
+    @{ Topic = "Technology"; Title = "Operating system" },
+    @{ Topic = "Technology"; Title = "Database" },
+    @{ Topic = "Technology"; Title = "Computer security" },
+    @{ Topic = "Technology"; Title = "Robotics" },
+
+    @{ Topic = "Geography"; Title = "Africa" },
+    @{ Topic = "Geography"; Title = "Asia" },
+    @{ Topic = "Geography"; Title = "Europe" },
+    @{ Topic = "Geography"; Title = "Mountain" },
+    @{ Topic = "Geography"; Title = "River" },
+    @{ Topic = "Geography"; Title = "Desert" },
+
+    @{ Topic = "History"; Title = "Ancient China" },
+    @{ Topic = "History"; Title = "Mesopotamia" },
+    @{ Topic = "History"; Title = "Age of Discovery" },
+    @{ Topic = "History"; Title = "French Revolution" },
+    @{ Topic = "History"; Title = "World War II" },
+    @{ Topic = "History"; Title = "Cold War" },
+
+    @{ Topic = "Society"; Title = "Family" },
+    @{ Topic = "Society"; Title = "Community" },
+    @{ Topic = "Society"; Title = "Art" },
+    @{ Topic = "Society"; Title = "Music" }
 )
 
 function ConvertTo-Slug([string] $Title) {
@@ -100,6 +188,7 @@ $manifest.Add("| --- | --- | --- | --- |")
 
 foreach ($article in $articles) {
     $title = [string]$article.Title
+    try {
     $encodedTitle = [uri]::EscapeDataString($title)
     $resolveUri = "https://en.wikipedia.org/w/api.php?action=query&format=json&prop=info&redirects=1&titles=$encodedTitle"
     $resolved = Invoke-RestMethod -Uri $resolveUri -Headers @{ "User-Agent" = $userAgent }
@@ -171,7 +260,12 @@ foreach ($article in $articles) {
     $manifest.Add("| $($article.Topic) | $canonicalTitle | [$canonicalTitle]($articleUrl) | [History]($historyUrl) |")
     Write-Host "Fetched $canonicalTitle ($($text.Length) characters)"
     Start-Sleep -Milliseconds 300
+    }
+    catch {
+        Write-Warning "Skipping '$title': $($_.Exception.Message)"
+    }
 }
 
 [System.IO.File]::WriteAllLines($manifestPath, $manifest, [System.Text.UTF8Encoding]::new($false))
-Write-Host "Wrote $($articles.Count) article extracts to $outputRoot"
+$written = @(Get-ChildItem -LiteralPath $outputRoot -Recurse -File -Filter "*.txt").Count
+Write-Host "Wrote $written article extracts to $outputRoot (requested $($articles.Count))"

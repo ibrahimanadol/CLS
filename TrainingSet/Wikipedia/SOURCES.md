@@ -1,6 +1,6 @@
 # Wikipedia article sources
 
-Retrieved: 2026-12-09 (UTC)
+Retrieved: 2026-12-10 (UTC)
 
 English Wikipedia article extracts fetched through the MediaWiki Action API (`action=parse`). HTML presentation markup, tables, and citation superscripts are removed; prose and section headings are retained as plain UTF-8. Long articles are shortened at a paragraph boundary. See [README.md](README.md) for license and attribution details.
 
@@ -80,3 +80,80 @@ English Wikipedia article extracts fetched through the MediaWiki Action API (`ac
 | English | Grammar | [Grammar](https://en.wikipedia.org/wiki/Grammar) | [History](https://en.wikipedia.org/w/index.php?title=Grammar&action=history) |
 | English | Reading | [Reading](https://en.wikipedia.org/wiki/Reading) | [History](https://en.wikipedia.org/w/index.php?title=Reading&action=history) |
 | English | Writing | [Writing](https://en.wikipedia.org/wiki/Writing) | [History](https://en.wikipedia.org/w/index.php?title=Writing&action=history) |
+| English | Reading comprehension | [Reading comprehension](https://en.wikipedia.org/wiki/Reading_comprehension) | [History](https://en.wikipedia.org/w/index.php?title=Reading%20comprehension&action=history) |
+| English | Punctuation | [Punctuation](https://en.wikipedia.org/wiki/Punctuation) | [History](https://en.wikipedia.org/w/index.php?title=Punctuation&action=history) |
+| English | Sentence (linguistics) | [Sentence (linguistics)](https://en.wikipedia.org/wiki/Sentence_(linguistics)) | [History](https://en.wikipedia.org/w/index.php?title=Sentence%20(linguistics)&action=history) |
+| English | Paragraph | [Paragraph](https://en.wikipedia.org/wiki/Paragraph) | [History](https://en.wikipedia.org/w/index.php?title=Paragraph&action=history) |
+| English | Essay | [Essay](https://en.wikipedia.org/wiki/Essay) | [History](https://en.wikipedia.org/w/index.php?title=Essay&action=history) |
+| DailyLife | Time management | [Time management](https://en.wikipedia.org/wiki/Time_management) | [History](https://en.wikipedia.org/w/index.php?title=Time%20management&action=history) |
+| DailyLife | Cooking | [Cooking](https://en.wikipedia.org/wiki/Cooking) | [History](https://en.wikipedia.org/w/index.php?title=Cooking&action=history) |
+| DailyLife | Home appliance | [Home appliance](https://en.wikipedia.org/wiki/Home_appliance) | [History](https://en.wikipedia.org/w/index.php?title=Home%20appliance&action=history) |
+| DailyLife | Personal finance | [Personal finance](https://en.wikipedia.org/wiki/Personal_finance) | [History](https://en.wikipedia.org/w/index.php?title=Personal%20finance&action=history) |
+| DailyLife | Travel | [Travel](https://en.wikipedia.org/wiki/Travel) | [History](https://en.wikipedia.org/w/index.php?title=Travel&action=history) |
+| DailyLife | Gardening | [Gardening](https://en.wikipedia.org/wiki/Gardening) | [History](https://en.wikipedia.org/w/index.php?title=Gardening&action=history) |
+| Health | Hygiene | [Hygiene](https://en.wikipedia.org/wiki/Hygiene) | [History](https://en.wikipedia.org/w/index.php?title=Hygiene&action=history) |
+| Health | Vaccine | [Vaccine](https://en.wikipedia.org/wiki/Vaccine) | [History](https://en.wikipedia.org/w/index.php?title=Vaccine&action=history) |
+| Health | Cardiovascular disease | [Cardiovascular disease](https://en.wikipedia.org/wiki/Cardiovascular_disease) | [History](https://en.wikipedia.org/w/index.php?title=Cardiovascular%20disease&action=history) |
+| Health | Diabetes | [Diabetes](https://en.wikipedia.org/wiki/Diabetes) | [History](https://en.wikipedia.org/w/index.php?title=Diabetes&action=history) |
+| Health | Asthma | [Asthma](https://en.wikipedia.org/wiki/Asthma) | [History](https://en.wikipedia.org/w/index.php?title=Asthma&action=history) |
+| Health | Cardiopulmonary resuscitation | [Cardiopulmonary resuscitation](https://en.wikipedia.org/wiki/Cardiopulmonary_resuscitation) | [History](https://en.wikipedia.org/w/index.php?title=Cardiopulmonary%20resuscitation&action=history) |
+| Health | Healthy diet | [Healthy diet](https://en.wikipedia.org/wiki/Healthy_diet) | [History](https://en.wikipedia.org/w/index.php?title=Healthy%20diet&action=history) |
+| Health | Sleep hygiene | [Sleep hygiene](https://en.wikipedia.org/wiki/Sleep_hygiene) | [History](https://en.wikipedia.org/w/index.php?title=Sleep%20hygiene&action=history) |
+| Mathematics | Addition | [Addition](https://en.wikipedia.org/wiki/Addition) | [History](https://en.wikipedia.org/w/index.php?title=Addition&action=history) |
+| Mathematics | Subtraction | [Subtraction](https://en.wikipedia.org/wiki/Subtraction) | [History](https://en.wikipedia.org/w/index.php?title=Subtraction&action=history) |
+| Mathematics | Multiplication | [Multiplication](https://en.wikipedia.org/wiki/Multiplication) | [History](https://en.wikipedia.org/w/index.php?title=Multiplication&action=history) |
+| Mathematics | Division (mathematics) | [Division (mathematics)](https://en.wikipedia.org/wiki/Division_(mathematics)) | [History](https://en.wikipedia.org/w/index.php?title=Division%20(mathematics)&action=history) |
+| Mathematics | Decimal | [Decimal](https://en.wikipedia.org/wiki/Decimal) | [History](https://en.wikipedia.org/w/index.php?title=Decimal&action=history) |
+| Mathematics | Ratio | [Ratio](https://en.wikipedia.org/wiki/Ratio) | [History](https://en.wikipedia.org/w/index.php?title=Ratio&action=history) |
+| Mathematics | Equation | [Equation](https://en.wikipedia.org/wiki/Equation) | [History](https://en.wikipedia.org/w/index.php?title=Equation&action=history) |
+| Mathematics | Area | [Area](https://en.wikipedia.org/wiki/Area) | [History](https://en.wikipedia.org/w/index.php?title=Area&action=history) |
+| Safety | Fire safety | [Fire safety](https://en.wikipedia.org/wiki/Fire_safety) | [History](https://en.wikipedia.org/w/index.php?title=Fire%20safety&action=history) |
+| Safety | Road safety | [Road safety](https://en.wikipedia.org/wiki/Road_safety) | [History](https://en.wikipedia.org/w/index.php?title=Road%20safety&action=history) |
+| Safety | Internet safety | [Internet safety](https://en.wikipedia.org/wiki/Internet_safety) | [History](https://en.wikipedia.org/w/index.php?title=Internet%20safety&action=history) |
+| Safety | Emergency management | [Emergency management](https://en.wikipedia.org/wiki/Emergency_management) | [History](https://en.wikipedia.org/w/index.php?title=Emergency%20management&action=history) |
+| Safety | Water safety | [Water safety](https://en.wikipedia.org/wiki/Water_safety) | [History](https://en.wikipedia.org/w/index.php?title=Water%20safety&action=history) |
+| Safety | Poison | [Poison](https://en.wikipedia.org/wiki/Poison) | [History](https://en.wikipedia.org/w/index.php?title=Poison&action=history) |
+| Science | Photosynthesis | [Photosynthesis](https://en.wikipedia.org/wiki/Photosynthesis) | [History](https://en.wikipedia.org/w/index.php?title=Photosynthesis&action=history) |
+| Science | Cell (biology) | [Cell (biology)](https://en.wikipedia.org/wiki/Cell_(biology)) | [History](https://en.wikipedia.org/w/index.php?title=Cell%20(biology)&action=history) |
+| Science | DNA | [DNA](https://en.wikipedia.org/wiki/DNA) | [History](https://en.wikipedia.org/w/index.php?title=DNA&action=history) |
+| Science | Atom | [Atom](https://en.wikipedia.org/wiki/Atom) | [History](https://en.wikipedia.org/w/index.php?title=Atom&action=history) |
+| Science | Chemical reaction | [Chemical reaction](https://en.wikipedia.org/wiki/Chemical_reaction) | [History](https://en.wikipedia.org/w/index.php?title=Chemical%20reaction&action=history) |
+| Science | Newton's laws of motion | [Newton's laws of motion](https://en.wikipedia.org/wiki/Newton's_laws_of_motion) | [History](https://en.wikipedia.org/w/index.php?title=Newton's%20laws%20of%20motion&action=history) |
+| Science | Planet | [Planet](https://en.wikipedia.org/wiki/Planet) | [History](https://en.wikipedia.org/w/index.php?title=Planet&action=history) |
+| Science | Weather | [Weather](https://en.wikipedia.org/wiki/Weather) | [History](https://en.wikipedia.org/w/index.php?title=Weather&action=history) |
+| Science | Volcano | [Volcano](https://en.wikipedia.org/wiki/Volcano) | [History](https://en.wikipedia.org/w/index.php?title=Volcano&action=history) |
+| Science | Biodiversity | [Biodiversity](https://en.wikipedia.org/wiki/Biodiversity) | [History](https://en.wikipedia.org/w/index.php?title=Biodiversity&action=history) |
+| Society | Social skills | [Social skills](https://en.wikipedia.org/wiki/Social_skills) | [History](https://en.wikipedia.org/w/index.php?title=Social%20skills&action=history) |
+| Society | Empathy | [Empathy](https://en.wikipedia.org/wiki/Empathy) | [History](https://en.wikipedia.org/w/index.php?title=Empathy&action=history) |
+| Society | Conflict resolution | [Conflict resolution](https://en.wikipedia.org/wiki/Conflict_resolution) | [History](https://en.wikipedia.org/w/index.php?title=Conflict%20resolution&action=history) |
+| Society | Etiquette | [Etiquette](https://en.wikipedia.org/wiki/Etiquette) | [History](https://en.wikipedia.org/w/index.php?title=Etiquette&action=history) |
+| Society | Teamwork | [Teamwork](https://en.wikipedia.org/wiki/Teamwork) | [History](https://en.wikipedia.org/w/index.php?title=Teamwork&action=history) |
+| Society | Education | [Education](https://en.wikipedia.org/wiki/Education) | [History](https://en.wikipedia.org/w/index.php?title=Education&action=history) |
+| Thinking | Logic | [Logic](https://en.wikipedia.org/wiki/Logic) | [History](https://en.wikipedia.org/w/index.php?title=Logic&action=history) |
+| Thinking | Critical thinking | [Critical thinking](https://en.wikipedia.org/wiki/Critical_thinking) | [History](https://en.wikipedia.org/w/index.php?title=Critical%20thinking&action=history) |
+| Thinking | Problem solving | [Problem solving](https://en.wikipedia.org/wiki/Problem_solving) | [History](https://en.wikipedia.org/w/index.php?title=Problem%20solving&action=history) |
+| Thinking | Decision-making | [Decision-making](https://en.wikipedia.org/wiki/Decision-making) | [History](https://en.wikipedia.org/w/index.php?title=Decision-making&action=history) |
+| Thinking | Study skills | [Study skills](https://en.wikipedia.org/wiki/Study_skills) | [History](https://en.wikipedia.org/w/index.php?title=Study%20skills&action=history) |
+| Thinking | Cognitive bias | [Cognitive bias](https://en.wikipedia.org/wiki/Cognitive_bias) | [History](https://en.wikipedia.org/w/index.php?title=Cognitive%20bias&action=history) |
+| Technology | Algorithm | [Algorithm](https://en.wikipedia.org/wiki/Algorithm) | [History](https://en.wikipedia.org/w/index.php?title=Algorithm&action=history) |
+| Technology | Software | [Software](https://en.wikipedia.org/wiki/Software) | [History](https://en.wikipedia.org/w/index.php?title=Software&action=history) |
+| Technology | Operating system | [Operating system](https://en.wikipedia.org/wiki/Operating_system) | [History](https://en.wikipedia.org/w/index.php?title=Operating%20system&action=history) |
+| Technology | Database | [Database](https://en.wikipedia.org/wiki/Database) | [History](https://en.wikipedia.org/w/index.php?title=Database&action=history) |
+| Technology | Computer security | [Computer security](https://en.wikipedia.org/wiki/Computer_security) | [History](https://en.wikipedia.org/w/index.php?title=Computer%20security&action=history) |
+| Technology | Robotics | [Robotics](https://en.wikipedia.org/wiki/Robotics) | [History](https://en.wikipedia.org/w/index.php?title=Robotics&action=history) |
+| Geography | Africa | [Africa](https://en.wikipedia.org/wiki/Africa) | [History](https://en.wikipedia.org/w/index.php?title=Africa&action=history) |
+| Geography | Asia | [Asia](https://en.wikipedia.org/wiki/Asia) | [History](https://en.wikipedia.org/w/index.php?title=Asia&action=history) |
+| Geography | Europe | [Europe](https://en.wikipedia.org/wiki/Europe) | [History](https://en.wikipedia.org/w/index.php?title=Europe&action=history) |
+| Geography | Mountain | [Mountain](https://en.wikipedia.org/wiki/Mountain) | [History](https://en.wikipedia.org/w/index.php?title=Mountain&action=history) |
+| Geography | River | [River](https://en.wikipedia.org/wiki/River) | [History](https://en.wikipedia.org/w/index.php?title=River&action=history) |
+| Geography | Desert | [Desert](https://en.wikipedia.org/wiki/Desert) | [History](https://en.wikipedia.org/w/index.php?title=Desert&action=history) |
+| History | Outline of ancient China | [Outline of ancient China](https://en.wikipedia.org/wiki/Outline_of_ancient_China) | [History](https://en.wikipedia.org/w/index.php?title=Outline%20of%20ancient%20China&action=history) |
+| History | Mesopotamia | [Mesopotamia](https://en.wikipedia.org/wiki/Mesopotamia) | [History](https://en.wikipedia.org/w/index.php?title=Mesopotamia&action=history) |
+| History | Age of Discovery | [Age of Discovery](https://en.wikipedia.org/wiki/Age_of_Discovery) | [History](https://en.wikipedia.org/w/index.php?title=Age%20of%20Discovery&action=history) |
+| History | French Revolution | [French Revolution](https://en.wikipedia.org/wiki/French_Revolution) | [History](https://en.wikipedia.org/w/index.php?title=French%20Revolution&action=history) |
+| History | World War II | [World War II](https://en.wikipedia.org/wiki/World_War_II) | [History](https://en.wikipedia.org/w/index.php?title=World%20War%20II&action=history) |
+| History | Cold War | [Cold War](https://en.wikipedia.org/wiki/Cold_War) | [History](https://en.wikipedia.org/w/index.php?title=Cold%20War&action=history) |
+| Society | Family | [Family](https://en.wikipedia.org/wiki/Family) | [History](https://en.wikipedia.org/w/index.php?title=Family&action=history) |
+| Society | Community | [Community](https://en.wikipedia.org/wiki/Community) | [History](https://en.wikipedia.org/w/index.php?title=Community&action=history) |
+| Society | Art | [Art](https://en.wikipedia.org/wiki/Art) | [History](https://en.wikipedia.org/w/index.php?title=Art&action=history) |
+| Society | Music | [Music](https://en.wikipedia.org/wiki/Music) | [History](https://en.wikipedia.org/w/index.php?title=Music&action=history) |

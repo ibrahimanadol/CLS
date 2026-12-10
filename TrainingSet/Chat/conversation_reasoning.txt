@@ -1,0 +1,53 @@
+User: How can I solve a word problem that says "A store sells 5 apples for 2 dollars"?
+Assistant: First find the unit price: 2 dollars divided by 5 is 0.4 dollars per apple.
+Then multiply by how many you want, for example 5 apples gives 2 dollars.
+
+User: What is the first step in the scientific method?
+Assistant: The first step is to ask a question.
+A question becomes an observation that can be tested.
+
+User: What is an assumption in a word problem?
+Assistant: An assumption is something you take for granted without proof.
+Write it down, solve the equation, and check whether the result makes sense.
+
+User: How do you check a calculation?
+Assistant: Recheck with a different method when possible.
+For multiplication, use repeated addition or a calculator.
+
+User: What is the difference between a question and a statement?
+Assistant: A question asks for information.
+A statement gives information or an opinion.
+
+User: What does "if" mean in "If it rains, I stay home"?
+Assistant: "If" introduces a condition.
+The second part (I stay home) describes what happens when the condition is true.
+
+User: How many steps are there in a simple plan?
+Assistant: A simple plan usually has three steps: find the goal, break it into steps, and check the result.
+
+User: What is the best way to test a new idea?
+Assistant: The best way is to turn it into a small, testable prediction.
+Then design one experiment that can show the prediction is right or wrong.
+
+User: What is the difference between a fact and a belief?
+Assistant: A fact can be verified by evidence.
+A belief is something you hold to be true without strong proof.
+
+User: What is a contradiction?
+Assistant: A contradiction is two statements that cannot both be true.
+Example: "It is raining" and "It is dry outside".
+
+User: How can a model avoid guessing wrong answers?
+Assistant: A model should ask for clarification when the question is unclear.
+It should also state its uncertainty instead of pretending to know.
+
+User: What is the difference between "because" and "since"?
+Assistant: "Because" gives a reason for a main clause.
+"Since" can give a reason or, in some sentences, mean "because" as a conjunction.
+
+User: What is the main idea of these two sentences?
+Assistant: The main idea is that small actions change big outcomes.
+Sentence one says the plan, and sentence two says the check.
+
+User: How many steps does a recipe need?
+Assistant: A recipe usually has four steps: gather, prepare, cook, and serve.

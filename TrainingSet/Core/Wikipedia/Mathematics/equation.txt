@@ -1,0 +1,88 @@
+Equation
+
+Mathematical formula expressing equality
+In mathematics, an equation is a mathematical formula that expresses the equality of two expressions, by connecting them with the equals sign =. The word equation and its cognates in other languages may have subtly different meanings; for example, in French an équation is defined as containing one or more variables while an égalité does not require variables, but in English, any well-formed formula consisting of two expressions related with an equals sign is an equation.
+Solving an equation containing variables consists of determining which values of the variables make the equality true. The variables for which the equation has to be solved are also called unknowns, and the values of the unknowns that satisfy the equality are called solutions of the equation. There are two kinds of equations: identities and conditional equations. An identity is true for all values of the variables. A conditional equation is only true for particular values of the variables.
+The " = " symbol, which appears in every equation, was invented in 1557 by Robert Recorde, who considered that nothing could be more equal than parallel straight lines with the same length.
+Description
+An equation is written as two expressions, connected by an equals sign ("="). The expressions on the two sides of the equals sign are called the "left-hand side" and "right-hand side" of the equation. Very often the right-hand side of an equation is assumed to be zero. This does not reduce the generality, as this can be realized by subtracting the right-hand side from both sides.
+The most common type of equation is a polynomial equation (commonly called also an algebraic equation ) in which the two sides are polynomials.
+The sides of a polynomial equation contain one or more terms. For example, the equation
+A x 2 + B x + C − y = 0
+has left-hand side A x 2 + B x + C − y, which has four terms, and right-hand side 0, consisting of just one term. The names of the variables suggest that x and y are unknowns, and that A, B, and C are parameters, but this is normally fixed by the context (in some contexts, y may be a parameter, or A, B, and C may be ordinary variables).
+An equation is analogous to a scale into which weights are placed. When equal weights of something (e.g., grain) are placed into the two pans, the two weights cause the scale to be in balance and are said to be equal. If a quantity of grain is removed from one pan of the balance, an equal amount must be removed from the other pan to keep the scale in balance. More generally, an equation remains balanced if the same operation is performed on each side.
+Properties
+Two equations or two systems of equations are equivalent, if they have the same set of solutions. The following operations transform an equation or a system of equations into an equivalent one – provided that the operations are meaningful for the expressions they are applied to:
+Adding or subtracting the same quantity to both sides of an equation. This shows that every equation is equivalent to an equation in which the right-hand side is zero.
+Multiplying or dividing both sides of an equation by a non-zero quantity.
+Applying an identity to transform one side of the equation. For example, expanding a product or factoring a sum.
+For a system: adding to both sides of an equation the corresponding side of another equation, multiplied by the same quantity.
+If some function is applied to both sides of an equation, the resulting equation has the solutions of the initial equation among its solutions, but may have further solutions called extraneous solutions. For example, the equation x = 1 has the solution x = 1. Raising both sides to the exponent of 2 (which means applying the function f ( s ) = s 2 to both sides of the equation) changes the equation to x 2 = 1, which not only has the previous solution but also introduces the extraneous solution, x = − 1. Moreover, if the function is not defined at some values (such as 1/ x, which is not defined for x = 0), solutions existing at those values may be lost. Thus, caution must be exercised when applying such a transformation to an equation.
+The above transformations are the basis of most elementary methods for equation solving, as well as some less elementary ones, like Gaussian elimination.
+Examples
+Analogous illustration
+An equation is analogous to a weighing scale, balance, or seesaw.
+Each side of the equation corresponds to one side of the balance; to the left, and to the right. Different quantities can be placed on each side: if the weights on the two sides are equal, the scale balances, and in analogy, the equality that represents the balance is also balanced (if not, then the lack of balance corresponds to an inequality represented by an inequation ).
+In the illustration, x, y and z are all different quantities (in this case real numbers ) represented as circular weights, and each of x, y, and z has a different weight. Addition corresponds to adding weight, while subtraction corresponds to removing weight from what is already there. When equality holds, the total weight on each side is the same.
+Parameters and unknowns
+See also: Expression (mathematics)
+Equations often contain terms other than the unknowns. These other terms, which are assumed to be known, are usually called constants, coefficients or parameters.
+An example of an equation involving x and y as unknowns and the parameter R is
+x 2 + y 2 = R 2.
+When R is chosen to have the value of 2 ( R = 2), this equation would be recognized in Cartesian coordinates as the equation for the circle of radius of 2 around the origin. Hence, the equation with R unspecified is the general equation for the circle.
+Usually, the unknowns are denoted by letters at the end of the alphabet, x, y, z, w,..., while coefficients (parameters) are denoted by letters at the beginning, a, b, c, d,.... For example, the general quadratic equation is usually written ax + bx + c = 0.
+The process of finding the solutions, or, in case of parameters, expressing the unknowns in terms of the parameters, is called solving the equation. Such expressions of the solutions in terms of the parameters are also called solutions.
+A system of equations is a set of simultaneous equations, usually in several unknowns for which the common solutions are sought. Thus, a solution to the system is a set of values for each of the unknowns, which together form a solution to each equation in the system. For example, the system
+3 x + 5 y = 2 5 x + 8 y = 3
+has the unique solution x = −1, y = 1.
+Identities
+Identity (mathematics) and List of trigonometric identities
+An identity is an equation that is true for all possible values of the variable(s) it contains. Many identities are known in algebra and calculus. In the process of solving an equation, an identity is often used to simplify an equation, making it more easily solvable.
+In algebra, an example of an identity is the difference of two squares:
+x 2 − y 2 = ( x + y ) ( x − y )
+which is true for all x and y.
+Trigonometry is an area where many identities exist; these are useful in manipulating or solving trigonometric equations. Two of many that involve the sine and cosine functions are:
+sin 2 ( θ ) + cos 2 ( θ ) = 1
+and
+sin ⁡ ( 2 θ ) = 2 sin ⁡ ( θ ) cos ⁡ ( θ )
+which are both true for all values of θ.
+For example, to solve the equation
+3 sin ⁡ ( θ ) cos ⁡ ( θ ) = 1
+for a value of θ that is between 0 and 45 degrees, one may use the above identity for the product to give:
+3 2 sin ⁡ ( 2 θ ) = 1,
+yielding the following solution for θ
+θ = 1 2 arcsin ⁡ ( 2 3 ) ≈ 20. 9 ∘.
+Since the sine function is a periodic function, there are infinitely many solutions if there are no restrictions on θ. In this example, restricting θ to be between 0 and 45 degrees would restrict the solution to only one number.
+Algebra
+Algebra studies two main families of equations: polynomial equations and, among them, the special case of linear equations. When there is only one variable, polynomial equations have the form P ( x ) = 0, where P is a polynomial, and linear equations have the form ax + b = 0, where a and b are parameters. To solve equations from either family, one uses algorithmic or geometric techniques that originate from linear algebra or mathematical analysis. Algebra also studies Diophantine equations where the coefficients and solutions are integers. The techniques used are different and come from number theory. These equations are difficult in general; one often searches just to find the existence or absence of a solution, and, if they exist, to count the number of solutions.
+Polynomial equations
+Polynomial equation
+In general, an algebraic equation or polynomial equation is an equation of the form
+P = 0, or
+P = Q
+where P and Q are polynomials with coefficients in some field (e.g., rational numbers, real numbers, complex numbers ). An algebraic equation is univariate if it involves only one variable. On the other hand, a polynomial equation may involve several variables, in which case it is called multivariate (multiple variables, x, y, z, etc.).
+For example,
+x 5 − 3 x + 1 = 0
+is a univariate algebraic (polynomial) equation with integer coefficients and
+y 4 + x y 2 = x 3 3 − x y 2 + y 2 − 1 7
+is a multivariate polynomial equation over the rational numbers.
+Some polynomial equations with rational coefficients have a solution that is an algebraic expression, with a finite number of operations involving just those coefficients (i.e., can be solved algebraically ). This can be done for all such equations of degree one, two, three, or four; but equations of degree five or more cannot always be solved in this way, as the Abel–Ruffini theorem demonstrates.
+A large amount of research has been devoted to compute efficiently accurate approximations of the real or complex solutions of a univariate algebraic equation (see Root finding of polynomials ) and of the common solutions of several multivariate polynomial equations (see System of polynomial equations ).
+Systems of linear equations
+A system of linear equations (or linear system ) is a collection of linear equations involving one or more variables. For example,
+3 x + 2 y − z = 1 2 x − 2 y + 4 z = − 2 − x + 1 2 y − z = 0
+is a system of three equations in the three variables x, y, z. A solution to a linear system is an assignment of numbers to the variables such that all the equations are simultaneously satisfied. A solution to the system above is given by
+x = 1 y = − 2 z = − 2
+since it makes all three equations valid. The word " system " indicates that the equations are to be considered collectively, rather than individually.
+In mathematics, the theory of linear systems is a fundamental part of linear algebra, a subject which is used in many parts of modern mathematics. Computational algorithms for finding the solutions are an important part of numerical linear algebra, and play a prominent role in physics, engineering, chemistry, computer science, and economics. A system of non-linear equations can often be approximated by a linear system (see linearization ), a helpful technique when making a mathematical model or computer simulation of a relatively complex system.
+Geometry
+Analytic geometry
+Analytic geometry
+In Euclidean geometry, it is possible to associate a set of coordinates to each point in space, for example by an orthogonal grid. This method allows one to characterize geometric figures by equations. A plane in three-dimensional space can be expressed as the solution set of an equation of the form a x + b y + c z + d = 0, where a, b, c and d are real numbers and x, y, z are the unknowns that correspond to the coordinates of a point in the system given by the orthogonal grid. The values a, b, c are the coordinates of a vector perpendicular to the plane defined by the equation. A line is expressed as the intersection of two planes, that is as the solution set of a single linear equation with values in ℝ 2 or as the solution set of two linear equations with values in ℝ 3.
+A conic section is the intersection of a cone with equation x 2 + y 2 = z 2 and a plane. In other words, in space, all conics are defined as the solution set of an equation of a plane and of the equation of a cone just given. This formalism allows one to determine the positions and the properties of the focuses of a conic.
+The use of equations allows one to call on a large area of mathematics to solve geometric questions. The Cartesian coordinate system transforms a geometric problem into an analysis problem, once the figures are transformed into equations; thus the name analytic geometry. This point of view, outlined by Descartes, enriches and modifies the type of geometry conceived of by the ancient Greek mathematicians.
+Currently, analytic geometry designates an active branch of mathematics. Although it still uses equations to characterize figures, it also uses other sophisticated techniques such as functional analysis and linear algebra.
+Cartesian equations
+In Cartesian geometry, equations are used to describe geometric figures. As the equations that are considered, such as implicit equations or parametric equations, have infinitely many solutions, the objective is now different: instead of giving the solutions explicitly or counting them, which is impossible, one uses equations for studying properties of figures. This is the starting idea of algebraic geometry, an important area of mathematics.
+One can use the same principle to specify the position of any point in three- dimensional space by the use of three Cartesian coordinates, which are the signed distances to three mutually perpendicular planes (or, equivalently, by its perpendicular projection onto three mutually perpendicular lines).
+[Article extract shortened for training.]

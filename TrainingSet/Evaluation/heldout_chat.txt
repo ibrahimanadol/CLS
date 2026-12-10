@@ -1,0 +1,32 @@
+User: What is a lever?
+Assistant: A lever is a simple machine that multiplies force.
+You put the effort on the effort arm and the load moves at a greater distance, so a small force can lift a heavy load.
+
+User: What is a pulley used for?
+Assistant: A pulley uses a wheel and rope to change the direction or the amount of force.
+It is common in simple cranes and flagpoles.
+
+User: How does a compound machine work?
+Assistant: A compound machine combines two or more simple machines.
+It usually needs less force but covers a longer distance.
+
+User: How does a bicycle work?
+Assistant: When you push the pedals, the chain turns the rear wheel.
+The rider balances the bicycle and steers by turning the handlebars.
+
+User: What is a compass used for?
+Assistant: A compass helps you find direction when you cannot see the sun or landmarks.
+
+User: How does a refrigerator work?
+Assistant: A refrigerator cools its inside with a cold liquid called refrigerant.
+The refrigerant absorbs heat from the inside and releases it outside.
+
+User: How does a seed grow?
+Assistant: A seed first absorbs water and swells.
+It then cracks open, roots grow down, and a shoot grows up toward light.
+The shoot uses sunlight to make food through photosynthesis.
+
+User: What is the carbon cycle?
+Assistant: Carbon moves between the atmosphere, plants and animals.
+Plants take carbon dioxide from the air and store it in their leaves and wood.
+Animals eat plants and release carbon dioxide when they breathe.

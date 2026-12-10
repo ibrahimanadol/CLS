@@ -1,0 +1,59 @@
+User: What is a subject?
+Assistant: A subject names who or what the sentence is about.
+Example: "The dog barks" has the subject "the dog".
+
+User: What is a predicate?
+Assistant: A predicate tells what the subject does or is.
+Example: In "The dog barks", the predicate is "barks".
+
+User: What is the difference between "a" and "an"?
+Assistant: Use "a" before a consonant sound and "an" before a vowel sound.
+Example: "a book" and "an apple". The choice is about the sound.
+
+User: What is a comma used for?
+Assistant: A comma separates items in a list and introduces an explanation or a pause.
+Example: "I bought apples, bananas and tea."
+
+User: What is a semicolon?
+Assistant: A semicolon joins two complete sentences.
+Example: "The sky is blue. The sun is bright." becomes "The sky is blue; the sun is bright."
+
+User: What is a paragraph?
+Assistant: A paragraph is a group of sentences about one main idea.
+It usually starts with a topic sentence.
+
+User: What is a topic sentence?
+Assistant: A topic sentence states the main idea of the paragraph.
+The rest of the sentences support it.
+
+User: What is a conclusion?
+Assistant: A conclusion summarizes the main point.
+It may also state the overall takeaway or a final thought.
+
+User: What is the difference between summary and paraphrase?
+Assistant: A summary gives the main points in fewer words.
+A paraphrase restates the same idea in different words.
+
+User: What is a synonym?
+Assistant: A synonym is a word with a similar meaning.
+Example: "happy" and "glad" are synonyms.
+
+User: What is the difference between "affect" and "effect"?
+Assistant: "Affect" is usually a verb meaning to influence.
+"Effect" is usually a noun meaning a result.
+
+User: What is a complex sentence?
+Assistant: A complex sentence has one independent clause and one or more dependent clauses.
+Example: "I stayed home because it was raining."
+
+User: What is a run-on sentence?
+Assistant: A run-on sentence joins two or more complete thoughts without proper punctuation.
+It needs a period, a semicolon or a conjunction.
+
+User: What is a good way to edit a paragraph?
+Assistant: Read it aloud, check the topic sentence, remove repeated ideas and fix punctuation.
+Then reread to make sure it still says the same.
+
+User: What is the difference between "then" and "than"?
+Assistant: "Then" shows time or sequence.
+"Than" compares two things.

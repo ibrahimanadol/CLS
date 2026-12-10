@@ -3,9 +3,9 @@ Moon
 Natural satellite orbiting Earth
 This article is about Earth's natural satellite. For moons in general, see Natural satellite. For other uses, see Moon (disambiguation).
 Surface absorbed dose rate 13.2 μGy/h
-(during lunar daytime )
+
 Surface equivalent dose rate 57.0 μSv/h
-(during lunar daytime)
+
 Apparent magnitude −2.5 to −12.9
 −12.74 (mean full moon )
 Absolute magnitude (H) 0.2
@@ -13,7 +13,7 @@ Angular diameter 29.3 to 34.1 arcminutes
 Atmosphere
 Surface pressure 10 Pa (1 picobar ) (day)
 10 Pa (1 femtobar)
-(night)
+
 Composition by volume He
 Ar
 Ne

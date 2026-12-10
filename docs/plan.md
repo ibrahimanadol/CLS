@@ -72,9 +72,9 @@ What exists today:
 | Context | 128 tokens |
 | Embedding / heads / layers / FFN | 128 / 4 / 4 / 320 |
 | Norm / position / activation | RMSNorm / RoPE / GELU |
-| Training | single process, single thread, AdamW, cosine schedule |
+| Training | single process, row-parallel matrix kernels via `--threads`, AdamW, cosine schedule |
 | Data | `TrainingSet/Core` and `TrainingSet/Chat` |
-| Inference | CPU, full context recompute per token, no KV cache |
+| Inference | CPU with incremental KV cache (prefill plus decode); `--backend gpu` offloads linear layers only |
 | Expert table | present in CLS3, but the trainer writes zero experts |
 
 The current model is one dense checkpoint. All knowledge and all dialogue

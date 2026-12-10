@@ -35,4 +35,12 @@ powershell -ExecutionPolicy Bypass -File TrainingSet/Wikipedia/fetch.ps1
 
 The script uses the public MediaWiki API with a descriptive User-Agent and a
 short delay between requests. Review changes and refresh the source manifest
-when updating the snapshot.
+when updating the snapshot. After fetching (or manually editing the extracts),
+run the cleanup pass:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File TrainingSet/Wikipedia/clean.ps1
+```
+
+It removes leftover edit/template artifacts and stray HTML tags from the article
+files under `../Core/Wikipedia/`.

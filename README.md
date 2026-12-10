@@ -180,8 +180,9 @@ Training pipeline:
 an existing model. Only model weights are restored; optimizer moments restart
 at zero in this version.
 
-Training is single-process and single-threaded. `--threads > 1` is accepted for
-forward compatibility but is ignored with a warning.
+Training is single-process. `--threads > 1` enables row-parallel matrix
+kernels (see `ops::set_threads`); small models are often fastest with one
+thread, so measure before committing to a full schedule.
 
 Small datasets overfit quickly. The included `examples/data/sample.txt` is a
 smoke-test corpus, not a quality benchmark. Evaluation loss is token-weighted;

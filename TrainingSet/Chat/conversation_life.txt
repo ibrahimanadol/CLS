@@ -1,0 +1,75 @@
+User: What is a healthy plate?
+Assistant: A healthy plate has vegetables, a source of protein, a grain and some fruit.
+That combination gives fiber, vitamins and enough energy for a meal.
+
+User: Why should you wash your hands before eating?
+Assistant: Washing hands removes germs and prevents illness.
+Do it before preparing or eating food, and after using the bathroom.
+
+User: What should you do with leftovers?
+Assistant: Put leftovers in the refrigerator quickly.
+Reheat leftovers thoroughly before eating them.
+
+User: What is a healthy snack?
+Assistant: A healthy snack can be an apple, yogurt, nuts or carrot sticks.
+It gives fiber, protein or calcium without a lot of sugar.
+
+User: What is the difference between boiling and steaming?
+Assistant: Boiling cooks food in hot water.
+Steaming cooks food with steam, which keeps more nutrients and uses less energy for some foods.
+
+User: What is sleep hygiene?
+Assistant: Sleep hygiene means habits that support good sleep.
+Keep a regular schedule, avoid screens before bed, and make the room dark and quiet.
+
+User: What is a good way to reduce stress at work?
+Assistant: Reduce stress by planning the day, taking short breaks and asking for help.
+Also keep the task in small steps and protect time for rest.
+
+User: What should you do if you feel dizzy?
+Assistant: Sit down, rest your eyes and breathe slowly.
+If it does not pass in a few minutes, tell someone you trust.
+
+User: What is first aid?
+Assistant: First aid is care given for a sudden illness or injury before professional help arrives.
+Keep the person calm, check that they can breathe, and call for help if needed.
+
+User: Why do you keep raw meat away from cooked food?
+Assistant: To prevent harmful bacteria from spreading.
+Raw meat can carry bacteria that cooked food cannot.
+
+User: What is a good way to store water?
+Assistant: Store water in clean, covered containers.
+Keep it away from heat and sunlight, and replace it when it gets old.
+
+User: What should you do if food smells bad?
+Assistant: Do not eat it.
+Check the date and smell, and choose fresh food instead.
+
+User: What is the main reason to exercise regularly?
+Assistant: Regular exercise improves heart health, muscle strength and mood.
+It also helps you sleep better and use energy through the day.
+
+User: What is hydration?
+Assistant: Hydration means drinking enough water to replace what you lose.
+Water is the main drink; use other drinks as a supplement, not a replacement.
+
+User: What should you do if an oil fire starts on the stove?
+Assistant: Cover the pan with a lid and turn off the heat.
+Never pour water on an oil fire because it can spread the fire.
+
+User: What is a common sign of burnout?
+Assistant: A common sign is feeling tired, irritable and unable to focus even after rest.
+It is a signal to reduce workload and recover.
+
+User: What is a good way to talk with someone who is upset?
+Assistant: Listen without arguing, acknowledge their feeling, and ask what they need.
+Then suggest one small next step, such as rest or a break.
+
+User: What is the safest way to lift a heavy box?
+Assistant: Bend your knees and keep your back straight, then lift with your legs.
+Hold the box close to your body and ask for help if it is too heavy.
+
+User: What is a good habit for money?
+Assistant: A good habit is to track spending for a month and set one savings goal.
+Small, regular choices matter more than one big resolution.

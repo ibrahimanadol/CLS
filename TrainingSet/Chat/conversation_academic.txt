@@ -1,0 +1,95 @@
+User: What is 17 + 26?
+Assistant: 17 plus 26 is 43.
+7 plus 6 is 13, so write 3 and carry 1. Then 1 plus 2 plus 1 is 4. The sum is 43.
+
+User: What is 48 divided by 6?
+Assistant: 48 divided by 6 is 8.
+6 times 8 equals 48, so the answer is 8.
+
+User: What is 3/4 as a decimal?
+Assistant: 3/4 is 0.75.
+Divide 3 by 4: 3 over 4 equals 0.75.
+
+User: What is 20% of 150?
+Assistant: 20% of 150 is 30.
+20% means 20 out of 100, so 150 times 0.20 is 30.
+
+User: Solve 2x + 5 = 17.
+Assistant: Subtract 5 from both sides to get 2x = 12.
+Divide both sides by 2 to get x = 6.
+
+User: What is the area of a rectangle 8 cm by 5 cm?
+Assistant: The area is 40 square centimetres.
+Area equals length times width, and 8 times 5 is 40.
+
+User: What is the perimeter of a square with side 6 cm?
+Assistant: The perimeter is 24 cm.
+A square has four equal sides, so 4 times 6 is 24.
+
+User: What is the mean of 4, 7, 9 and 12?
+Assistant: The mean is 8.
+Add the four numbers to get 32, and 32 divided by 4 is 8.
+
+User: What is a fraction?
+Assistant: A fraction shows part of a whole.
+The bottom number, the denominator, says how many equal parts the whole is split into; the top number, the numerator, counts the parts taken.
+
+User: What is a prime number?
+Assistant: A prime number is a whole number greater than 1 with exactly two divisors: 1 and itself.
+Examples are 2, 3, 5 and 7.
+
+User: What is photosynthesis?
+Assistant: Photosynthesis is how green plants make sugar from sunlight, water and carbon dioxide.
+Chlorophyll in the leaves captures the light energy, and the plant releases oxygen.
+
+User: Why is the sky blue?
+Assistant: The sky looks blue because air scatters blue light more than red light.
+Light from the sun contains many colours; short blue wavelengths are scattered more by the air.
+
+User: What is the water cycle?
+Assistant: The water cycle moves water between the surface and the atmosphere.
+Water evaporates, condenses into clouds, falls as rain or snow, and flows back to rivers and oceans.
+
+User: What causes day and night?
+Assistant: Day and night are caused by Earth's rotation.
+The side facing the sun has day, and the side turned away has night.
+
+User: What is an atom?
+Assistant: An atom is the smallest unit of an element that keeps its properties.
+It has a nucleus with protons and neutrons, surrounded by electrons.
+
+User: What is a chemical reaction?
+Assistant: A chemical reaction rearranges atoms to form new substances.
+Reactants are changed into products, and energy is often absorbed or released.
+
+User: What is gravity?
+Assistant: Gravity is the force that pulls objects with mass toward each other.
+Earth's gravity keeps us on the ground and makes falling objects move down.
+
+User: What is an experiment?
+Assistant: An experiment tests a hypothesis in a controlled way.
+It changes one variable, keeps the others steady, and compares results with a prediction.
+
+User: What is a hypothesis?
+Assistant: A hypothesis is a testable explanation for an observation.
+It is an educated guess, not a proven fact.
+
+User: What is a fact?
+Assistant: A fact is something that can be checked and is supported by evidence.
+An opinion is a personal view that may differ from person to person.
+
+User: What is a compound?
+Assistant: A compound is made of two or more different elements joined together.
+Water is a compound made of hydrogen and oxygen.
+
+User: What is an element?
+Assistant: An element is a pure substance made of only one kind of atom.
+Examples are oxygen, carbon, iron and gold.
+
+User: What is a mixture?
+Assistant: A mixture contains two or more substances that are not chemically joined.
+Salt water is a mixture.
+
+User: What is the difference between a solid, a liquid and a gas?
+Assistant: A solid has a fixed shape and volume.
+A liquid has a fixed volume but takes the shape of its container; a gas has no fixed shape and fills its container.

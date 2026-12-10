@@ -20,6 +20,7 @@ Core/
   Social/         Manners, Emotions, Relationships, Culture
   Safety/         Home, Road, Digital, Emergency, Ethics
   Thinking/       Instructions, Logic, Classification, Study, ProblemSolving
+  Wikipedia/      151 curated English Wikipedia article extracts
 ```
 
 Files are UTF-8 `.txt`. The trainer reads every file in the tree, so new files
@@ -27,9 +28,10 @@ or subdirectories are picked up automatically.
 
 ### Wikipedia supplement
 
-`Core/Wikipedia/` adds 74 curated English Wikipedia article extracts across
-science, mathematics, health, technology, geography, history, society and
-English. The text is cleaned into plain prose and shortened for training;
+`Core/Wikipedia/` adds 151 curated English Wikipedia article extracts across
+science, mathematics, health, technology, geography, history, society, english,
+daily life, safety and thinking. The text is cleaned into plain prose by
+`Wikipedia/clean.ps1` and shortened for training;
 it supplements rather than replaces the concise instructional material above.
 The source manifest, article history links, license notes and refresh script
 are in `Wikipedia/`. Review [Wikipedia/SOURCES.md](Wikipedia/SOURCES.md) before
@@ -50,6 +52,15 @@ Files:
 - `conversation_greetings.txt` - greetings, identity and small talk
 - `conversation_everyday.txt` - restaurant, shop, travel, phone and emergency turns
 - `instructions.txt` - short question/answer pairs drawn from the core topics
+- `conversation_academic.txt` - arithmetic, fractions, geometry, science, atoms,
+  chemistry, gravity and basic grammar concepts
+- `conversation_life.txt` - health, hygiene, food, sleep, exercise and safety turns
+- `conversation_world.txt` - geography, history, internet and database questions
+- `conversation_reasoning.txt` - word problems, the scientific method, facts and
+  opinions
+- `conversation_language.txt` - subject, predicate, articles, punctuation,
+  paragraph, summary and style questions
+- `conversation_meta.txt` - identity, capabilities, limits and refusal behavior
 
 Every example is a single `User:` / `Assistant:` pair so it fits the context
 window without being cut in the middle of a turn.
@@ -97,16 +108,29 @@ kernels during training (default `1`; measure first, since tiny models are often
 faster serial). The D3D12 backend can offload inference linear layers with
 `cls run ... --backend gpu`; training remains on the CPU.
 
-The script exposes `-Vocab`, `-Context`, `-Embedding`, `-Heads`, `-Layers` and
-`-FeedForward` for larger Core experiments. Start with a short run and check
-the CLI's estimated working-set log against available RAM before committing to
-a full schedule; this estimate is conservative but is not an OS memory limit.
+The script exposes `-Vocab`, `-Context`, `-Embedding`, `-Heads`, `-Layers`,
+`-FeedForward`, `-Stride`, `-EvalSplit` and `-MemoryLimit` for larger Core
+experiments. `-Stride 0` (the default) uses `context / 2`; `-EvalSplit 0.05`
+keeps 5% of the files for the built-in evaluation. `-MemoryLimit <bytes>`
+fails the run before training when the estimated working set exceeds it.
+A larger N0lanV5 profile uses
+vocab 6144, context 384, width 192, six heads, five layers and ffn 512, which
+is about 4.1 million parameters. Start with a short run and check the CLI's
+estimated working-set log against available RAM before committing to a full
+schedule; this estimate is conservative but is not an OS memory limit.
+
+For held-out measurement, use the data in
+[`Evaluation/`](Evaluation/README.md); it is outside the Core and Chat
+training directories.
 
 Training duration depends on thermals and CPU clock. On the tested i7-14650HX,
 the interrupted first run measured about 500 training tokens/second; budget
 multiple hours for the default schedule and keep the machine ventilated. The
-script saves complete-epoch checkpoints so a user can inspect progress, but
-optimizer state is not restored when resuming.
+N0lanV5 profile measured about 2000 training tokens/second on the expanded
+corpus (about 854k train tokens per Core epoch), so eight Core epochs take
+roughly an hour, followed by the shorter Chat pass. The script saves
+complete-epoch checkpoints so a user can inspect progress, but optimizer state
+is not restored when resuming.
 
 `-Force` is required to overwrite the selected output model.
 
@@ -114,6 +138,6 @@ The Chat pass must use `--chat-format user-assistant`; otherwise the role
 prefixes are treated as ordinary prose. The resulting model stores the chat
 format in its metadata and `cls run` uses dialogue prompting automatically.
 
-After training, use the fixed manual prompt suite in
-[`Evaluation/README.md`](Evaluation/README.md). The suite is intentionally
-outside both training directories and should remain held out.
+After training, measure quality on the held-out data in
+[`Evaluation/`](Evaluation/README.md). The held-out Core text and dialogue
+pairs are outside the Core and Chat training directories.

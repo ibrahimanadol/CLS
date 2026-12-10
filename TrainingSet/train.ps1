@@ -3,6 +3,9 @@ param(
     [ValidateSet("All", "Core", "Chat", "Expert")]
     [string]$Target = "All",
 
+    [ValidatePattern('^[A-Za-z0-9._-]+$')]
+    [string]$ModelName = "N0lanV4",
+
     [ValidateRange(1, 100)]
     [int]$CoreEpochs = 8,
 
@@ -36,6 +39,14 @@ param(
     [ValidateRange(1, 256)]
     [int]$Threads = 1,
 
+    [ValidateRange(0, 32768)]
+    [int]$Stride = 0,
+
+    [ValidateRange(0.0, 0.5)]
+    [double]$EvalSplit = 0.05,
+
+    [string]$MemoryLimit,
+
     [string]$ExpertName,
     [string]$ResumeModel,
     [string]$OutputModel,
@@ -59,10 +70,11 @@ $corePath = Join-Path $trainingRoot $catalog.datasets.core.path
 $chatPath = Join-Path $trainingRoot $catalog.datasets.chat.path
 $cliPath = Join-Path $repoRoot "build/cls.exe"
 $modelRoot = Join-Path $repoRoot "models"
-$baseModel = Join-Path $modelRoot "N0lanV4-base.cls"
-$chatModel = Join-Path $modelRoot "N0lanV4.cls"
-$checkpointRoot = Join-Path $modelRoot "checkpoints/N0lanV4"
-$logRoot = Join-Path $modelRoot "logs/N0lanV4"
+$baseModel = Join-Path $modelRoot "$ModelName-base.cls"
+$chatModel = Join-Path $modelRoot "$ModelName.cls"
+$checkpointRoot = Join-Path $modelRoot "checkpoints/$ModelName"
+$logRoot = Join-Path $modelRoot "logs/$ModelName"
+$effectiveStride = if ($Stride -gt 0) { $Stride } else { [Math]::Max(1, [int]($Context / 2)) }
 $strictUtf8 = [System.Text.UTF8Encoding]::new($false, $true)
 
 function Read-StrictUtf8([string] $Path) {
@@ -162,9 +174,9 @@ Write-Host ("Core: {0} files, {1:N0} bytes, about {2:N0} words; Wikipedia: {3} a
     $coreFiles.Count, $coreBytes, $coreWords, $wikiFiles.Count)
 Write-Host ("Chat: {0} files, {1:N0} validated dialogue examples." -f $chatFiles.Count, $chatExamples)
 Write-Host ("All catalog: {0} expert domains. Sources are referenced, not copied into All." -f $expertNames.Count)
-Write-Host ("Profile: vocab={0} context={1} embd={2} heads={3} layers={4} ffn={5}." -f
-    $Vocab, $Context, $Embedding, $Heads, $Layers, $FeedForward)
-Write-Host "Training is CPU-only and single-threaded in this build. The D3D12 GPU path tests matmul, not model training."
+Write-Host ("Profile: vocab={0} context={1} embd={2} heads={3} layers={4} ffn={5} stride={6}." -f
+    $Vocab, $Context, $Embedding, $Heads, $Layers, $FeedForward, $effectiveStride)
+Write-Host "Training uses the CPU; pass -Threads N to parallelize large matrix operations."
 
 if ($ValidateOnly) { return }
 
@@ -207,13 +219,16 @@ function Assert-OutputAvailable([string] $Path) {
 function Invoke-CoreTraining {
     Assert-OutputAvailable $baseModel
     $args = @(
-        "train", $corePath, "--output", $baseModel, "--name", "N0lanV4-base",
+        "train", $corePath, "--output", $baseModel, "--name", "$ModelName-base",
         "--vocab", "$Vocab", "--context", "$Context", "--embd", "$Embedding", "--heads", "$Heads",
         "--layers", "$Layers", "--ffn", "$FeedForward", "--epochs", "$CoreEpochs", "--batch", "8",
-        "--lr", "0.0004", "--eval-split", "0.05", "--stride", "128", "--seed", "42",
+        "--lr", "0.0004", "--eval-split", "$EvalSplit", "--stride", "$effectiveStride", "--seed", "42",
         "--threads", "$Threads",
         "--checkpoint-dir", (Join-Path $checkpointRoot "core"), "--checkpoint-every", "1"
     )
+    if (-not [string]::IsNullOrWhiteSpace($MemoryLimit)) {
+        $args += @("--memory-limit", $MemoryLimit)
+    }
     Invoke-LoggedCli $args (Join-Path $logRoot "core.log")
 }
 
@@ -221,11 +236,14 @@ function Invoke-ChatTraining([string] $ResumePath) {
     Assert-OutputAvailable $chatModel
     $args = @(
         "train", $chatPath, "--resume", $ResumePath, "--output", $chatModel,
-        "--name", "N0lanV4", "--chat-format", "user-assistant", "--epochs", "$ChatEpochs",
-        "--batch", "8", "--lr", "0.00005", "--eval-split", "0.05", "--seed", "42",
+        "--name", "$ModelName", "--chat-format", "user-assistant", "--epochs", "$ChatEpochs",
+        "--batch", "8", "--lr", "0.00005", "--eval-split", "$EvalSplit", "--seed", "42",
         "--threads", "$Threads",
         "--checkpoint-dir", (Join-Path $checkpointRoot "chat"), "--checkpoint-every", "1"
     )
+    if (-not [string]::IsNullOrWhiteSpace($MemoryLimit)) {
+        $args += @("--memory-limit", $MemoryLimit)
+    }
     Invoke-LoggedCli $args (Join-Path $logRoot "chat.log")
 }
 
@@ -257,13 +275,17 @@ if ($Target -eq "Expert") {
         }
         $args = @(
             "train", $stagingRoot, "--resume", $resumePath, "--output", $expertOutput,
-            "--name", "N0lanV4-$ExpertName", "--expert", $ExpertName, "--adapter", "lora",
+            "--name", "$ModelName-$ExpertName", "--expert", $ExpertName, "--adapter", "lora",
             "--freeze-core", "--epochs", "$ExpertEpochs",
-            "--batch", "8", "--lr", "0.0001", "--eval-split", "0.05", "--seed", "42",
+            "--batch", "8", "--lr", "0.0001", "--eval-split", "$EvalSplit", "--seed", "42",
+            "--stride", "$effectiveStride",
             "--threads", "$Threads",
             "--checkpoint-dir", (Join-Path $checkpointRoot "experts/$ExpertName"),
             "--checkpoint-every", "1"
         )
+        if (-not [string]::IsNullOrWhiteSpace($MemoryLimit)) {
+            $args += @("--memory-limit", $MemoryLimit)
+        }
         if ($UpdateExpert) {
             $args += "--update-expert"
         }

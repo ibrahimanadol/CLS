@@ -16,34 +16,44 @@
   },
   "experts": {
     "english": {
+      "description": "English language, grammar, reading and writing",
+      "keywords": ["english", "grammar", "reading", "writing", "vocabulary", "language"],
       "sources": ["Core/English", "Core/Wikipedia/English"]
     },
     "mathematics": {
+      "description": "Arithmetic, algebra, geometry, measurement and word problems",
+      "keywords": ["mathematics", "math", "algebra", "geometry", "arithmetic", "numbers", "fractions", "equations"],
       "sources": ["Core/Mathematics", "Core/Wikipedia/Mathematics"]
     },
     "health": {
+      "description": "Body, nutrition, sleep, exercise and public health",
+      "keywords": ["health", "body", "nutrition", "sleep", "exercise", "disease", "medicine"],
       "sources": ["Core/Health", "Core/Wikipedia/Health"]
     },
     "daily_life": {
-      "sources": ["Core/DailyLife"]
+      "description": "Everyday life, time, food, home, money and travel",
+      "keywords": ["daily", "life", "food", "home", "money", "time", "travel", "gardening"],
+      "sources": ["Core/DailyLife", "Core/Wikipedia/DailyLife"]
     },
     "world": {
-      "sources": [
-        "Core/World",
-        "Core/Wikipedia/Geography",
-        "Core/Wikipedia/History",
-        "Core/Wikipedia/Science",
-        "Core/Wikipedia/Technology"
-      ]
+      "description": "Geography, history, natural science and technology",
+      "keywords": ["world", "geography", "history", "science", "technology", "nature", "space", "climate"],
+      "sources": ["Core/World", "Core/Wikipedia/Geography", "Core/Wikipedia/History", "Core/Wikipedia/Science", "Core/Wikipedia/Technology"]
     },
     "social": {
+      "description": "Society, culture, family, education and conversation",
+      "keywords": ["social", "society", "culture", "family", "education", "conversation", "conflict"],
       "sources": ["Core/Social", "Core/Wikipedia/Society"]
     },
     "safety": {
-      "sources": ["Core/Safety"]
+      "description": "Safety, security and emergency response",
+      "keywords": ["safety", "security", "emergency", "fire", "road", "internet", "poison"],
+      "sources": ["Core/Safety", "Core/Wikipedia/Safety"]
     },
     "thinking": {
-      "sources": ["Core/Thinking"]
+      "description": "Logic, reasoning, critical thinking and study skills",
+      "keywords": ["thinking", "logic", "reasoning", "critical thinking", "problem solving", "study"],
+      "sources": ["Core/Thinking", "Core/Wikipedia/Thinking"]
     }
   }
 }
