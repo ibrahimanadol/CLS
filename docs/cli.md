@@ -23,6 +23,7 @@ Global options may appear before or after the command.
 | `--trace` | shorthand for `--log-level trace` |
 | `--quiet` | errors only |
 | `--json-logs` | one JSON object per log line on stderr |
+| `--threads <n>` | worker threads for large matrix operations; default `1` (serial) |
 | `--help`, `-h` | print usage |
 | `--version` | print version and exit |
 
@@ -88,12 +89,14 @@ cls train <dataset> --output <model.cls> [options]
 | `--stride <n>` | `context / 2` | window stride |
 | `--min-frequency <n>` | `2` | minimum BPE merge frequency |
 | `--seed <n>` | `42` | initialization and shuffle seed |
-| `--threads <n>` | `1` | accepted, but parallel training is not implemented; warns and ignores |
+| `--threads <n>` | `1` | worker threads for large matrix operations; `1` stays serial |
 | `--checkpoint-dir <dir>` | none | directory for per-epoch checkpoints |
 | `--checkpoint-every <n>` | `1` | epochs between checkpoints |
 | `--resume <model.cls>` | none | continue from an existing model |
+| `--memory-limit <size>` | none | reject training if estimated model/optimizer/activation memory exceeds the limit |
 | `--chat-format <name>` | none | train dialogue examples one by one; only `user-assistant` is supported |
 | `--expert <name>` | none | train a named LoRA expert; requires `--resume`, `--adapter lora` and `--freeze-core` |
+| `--update-expert` | off | update the named LoRA expert already present in `--resume`; its rank must remain unchanged |
 | `--adapter <name>` | none | adapter type; currently only `lora` |
 | `--rank <n>` | `8` | LoRA rank when training an expert |
 | `--freeze-core` | off | require and freeze Core weights during expert training |
@@ -112,6 +115,13 @@ to 10% of the base rate. Gradients are clipped before the AdamW update.
 from its weights. Optimizer moments and RNG state are not restored in this
 version; the run restarts them.
 
+The trainer logs an approximate working-set estimate before allocating model
+state. It includes FP32 parameters, gradients, AdamW moments and a conservative
+activation estimate; actual peak RAM also depends on corpus/token windows and
+allocator overhead. Model dimensions are configurable, so larger models can be
+attempted with `--vocab`, `--context`, `--embd`, `--heads`, `--layers` and
+`--ffn`; a memory estimate is guidance, not a promise that a run fits.
+
 ### LoRA expert training
 
 Train a domain adapter from a Core checkpoint without changing Core weights.
@@ -128,6 +138,11 @@ cls train TrainingSet/Core/Mathematics --resume models/n0lanv3.cls \
 
 Each eligible attention/FFN/output linear matrix receives LoRA A/B tensors.
 Expert weights are saved under `expert.<name>.*` in the same CLS3 package.
+To fine-tune an existing expert rather than create one, pass the package that
+contains it and add `--update-expert`. The run loads and updates only that
+adapter; Core weights and other experts are kept unchanged. This starts fresh
+optimizer moments because optimizer state is not part of the checkpoint.
+Without `--update-expert`, duplicate expert names are rejected.
 The runtime can explicitly activate the named expert or route to it with
 `--expert auto`. A one-file domain dataset cannot provide a file-level eval
 split.
@@ -170,6 +185,45 @@ leaves a partially written model at the output path.
 
 ---
 
+## `cls learn`
+
+Continuous-learning wrapper: create or update one LoRA expert and report the
+quality delta before and after the update.
+
+```sh
+cls learn <core-model.cls> <dataset> --expert <name> --output <model.cls> [options]
+```
+
+`learn` opens the Core checkpoint, detects whether the named expert already
+exists, and then calls the expert-training path with Core frozen. Existing
+experts are updated in place with `--update-expert` semantics; new experts use
+`--rank` (default `8`). Training defaults to 2 epochs. `--lr`, `--seed`,
+`--batch`, `--weight-decay`, `--grad-clip`, `--min-frequency`,
+`--checkpoint-dir` and `--checkpoint-every` are forwarded to the trainer.
+
+After training, both the input Core and the produced model are evaluated on
+`--eval-data` (or the training dataset when it is omitted) and the token-weighted
+loss delta is logged. Pass a held-out directory to avoid measuring the training
+corpus itself. `--require-improvement` makes the command exit with status 1 when
+the learned expert does not lower the loss; the output file is kept for
+inspection.
+
+```sh
+cls learn models/N0lanV4.cls TrainingSet/Core/Health \
+  --expert health --output build/N0lanV4-health.cls \
+  --eval-data TrainingSet/Evaluation --epochs 2 --lr 0.001
+
+cls learn models/N0lanV4-health.cls TrainingSet/Core/Health \
+  --expert health --output build/N0lanV4-health-v2.cls \
+  --eval-data TrainingSet/Evaluation --require-improvement
+```
+
+The wrapper never trains Core. Compare the result with
+`cls diff <core> <output>`: only `expert.<name>.*` tensors and training metadata
+should differ.
+
+---
+
 ## `cls run`
 
 Load a model and generate text. With `--prompt`, generate once and exit. Without
@@ -194,7 +248,8 @@ cls run <model.cls> [--prompt <text>] [options]
 | `--stream` / `--no-stream` | stream | print tokens as they are produced or collect them |
 | `--chat` / `--no-chat` | from metadata | force or disable `User:`/`Assistant:` prompting |
 | `--expert <name|none|auto>` | `none` | explicitly activate an embedded LoRA expert or use deterministic keyword routing |
-| `--ram-budget <size>` | unlimited | reject expert activation if Core + adapter F32 weights exceed the budget; accepts bytes, KB/MB/GB or KiB/MiB/GiB |
+| `--max-experts <n>` | `2` | keep up to this many adapters resident, evicting the least recently used |
+| `--ram-budget <size>` | unlimited | reject expert activation if Core + resident adapter F32 weights exceed the budget; accepts bytes, KB/MB/GB or KiB/MiB/GiB |
 | `--system <text>` | none | prepend a system instruction; requires chat mode |
 | `--full` | off | full checksum verification before loading |
 
@@ -216,16 +271,22 @@ cls --debug run build/demo.cls --prompt "hello" --full
 ```
 
 An explicitly selected LoRA expert must be embedded in the same CLS3 file as
-the Core model. Only that expert's tensors are copied into memory. `auto` uses
-a deterministic keyword router, activates at most one expert, and falls back to
-Core when the routed expert is unavailable. A learned router and
-RAM-budgeted multi-expert caching are not implemented yet. The current
-`--ram-budget` check covers only Core and adapter weight storage; it is a lower
-bound, not a hard process-RSS limit, because activations and runtime overhead
-are not included.
+the Core model. Only loaded experts' tensors are copied into memory. `auto` uses
+a deterministic keyword router with confidence logging and falls back to Core
+when the routed expert is unavailable. The manager keeps up to
+`--max-experts` adapters resident and evicts the least recently used one; only
+the routed adapter is active for a turn. The `--ram-budget` check covers Core
+and resident adapter weight storage; it is a lower bound, not a hard process-RSS
+limit, because activations and runtime overhead are not included. Routing is
+still rule-based; a learned classifier is future work.
 
-`--backend gpu` is accepted but does not perform GPU inference in this build.
-The CLI says so explicitly and continues on the CPU.
+`--backend gpu` copies the linear projection weights (attention Q/K/V/O, FFN
+and the LM head) to the D3D12 device once, then runs those matmuls through
+resident GPU buffers; attention, normalization, sampling and the KV cache stay
+on the CPU. If the device or an upload is unavailable, the session logs a
+warning and continues on the CPU. This is the first inference offload stage, not
+a full GPU graph executor. Benchmark it with
+`cls bench <model> --backend gpu --inference`.
 
 ---
 
@@ -290,23 +351,91 @@ cls detokenize build/demo.cls --ids 1,4,5,6
 
 ---
 
+## `cls eval`
+
+Measure held-out language loss and perplexity with an existing model and
+tokenizer.
+
+```sh
+cls eval <model.cls> <dataset> [--chat-format user-assistant] [--batch N] [--max-windows N] [--json]
+```
+
+Prose datasets are split into consecutive context windows; with
+`--chat-format user-assistant`, every dialogue example is evaluated on its own.
+Use a dataset directory that was not part of training. The command reports
+token-weighted loss, perplexity and target-token throughput. This is the basic
+quality benchmark; keep fixed manual prompts alongside it for answer-level
+regression checks.
+
+```sh
+cls eval models/N0lanV4.cls examples/data/sample.txt --max-windows 64
+cls eval build/chat.cls path/to/held-out-chat --chat-format user-assistant --max-windows 64
+```
+
+---
+
+## `cls benchmark`
+
+One-shot report that combines the model profile, optional quality evaluation and
+CPU/GPU throughput. Use it to compare checkpoints or quantization levels with a
+single command and a single JSON object.
+
+```sh
+cls benchmark <model.cls> [--dataset <path>] [--chat-format user-assistant] \
+  [--max-windows N] [--prefill N] [--decode N] [--backend cpu|gpu|both] [--json]
+```
+
+| Option | Default | Meaning |
+| ------ | ------- | ------- |
+| `--dataset <path>` | none | run `cls eval`-style loss/perplexity on this tree |
+| `--chat-format user-assistant` | off | evaluate dialogue examples individually |
+| `--max-windows <n>` | `0` (all) | cap the number of evaluation windows |
+| `--prefill <n>` | `128` | prefill tokens for each throughput run |
+| `--decode <n>` | `64` | decode tokens for each throughput run |
+| `--backend` | `both` | `cpu`, `gpu`, or `both` |
+| `--json` | off | emit one JSON object |
+
+The report always includes parameter count, model file size, F32 weight size and
+the estimated training working set. Quality evaluation runs on the CPU with the
+model's own tokenizer. In `gpu` mode an unavailable device falls back to the CPU
+path so the report is never empty; `both` keeps the two throughput results
+side-by-side.
+
+```sh
+cls benchmark models/N0lanV4.cls --dataset TrainingSet/Core/Mathematics --max-windows 8
+cls benchmark models/N0lanV4.cls --dataset TrainingSet/Chat \
+  --chat-format user-assistant --backend both --json
+```
+
+JSON keys: `model`, `params`, `file_bytes`, `weight_bytes`,
+`training_memory_bytes`, `threads`, `cpu`, `gpu` (either a metrics object or
+`null`) and `quality` (object or `null`).
+
+---
+
 ## `cls bench`
 
-Measure throughput. Two modes:
+Measure throughput. Three modes:
 
 ### CPU prefill / decode
 
 ```sh
-cls bench <model.cls> [--prefill N] [--decode N] [--json]
+cls bench <model.cls> [--prefill N] [--decode N] [--inference] [--backend cpu|gpu] [--json]
 ```
 
 | Option | Default | Meaning |
 | ------ | ------- | ------- |
 | `--prefill <n>` | `128` | tokens fed in the first forward pass |
 | `--decode <n>` | `64` | tokens generated one step at a time |
+| `--inference` | off | with `--backend gpu`, benchmark model inference instead of the matmul micro-kernel |
+| `--backend` | `cpu` | `cpu` or `gpu` |
 | `--json` | off | JSON result |
 
 The benchmark uses the model context limit and a deterministic token stream.
+Decode uses the incremental KV cache: the prompt is prefilled once and each
+next-token step reuses per-layer attention keys and values. Pass `--threads N`
+to compare serial and parallel matrix kernels; tiny models are usually fastest
+serial, while larger models benefit from several workers.
 
 ```sh
 cls bench build/demo.cls --prefill 64 --decode 64
@@ -329,6 +458,17 @@ backend, not model inference.
 
 JSON fields: `backend`, `adapter`, `rows`, `cols`, `inner`, `matmul_seconds`,
 `gflops`.
+
+### GPU inference
+
+```sh
+cls bench <model.cls> --backend gpu --inference [--prefill N] [--decode N] [--json]
+```
+
+Attaches the resident GPU weight cache and runs the same prefill/decode
+benchmark as the CPU path. The `backend` field reports `gpu` when the offload
+succeeded and `cpu` when the CLI fell back. Expect small models to be limited by
+per-call upload/readback latency; the offload pays off on larger matrices.
 
 ```sh
 cls bench build/demo.cls --backend gpu --json
@@ -380,6 +520,44 @@ match structurally and `1` when differences were found.
 ```sh
 cls diff build/checkpoints/epoch-10.cls build/demo.cls
 ```
+
+---
+
+## `cls quantize`
+
+Rewrite a model with INT8 (`q8_0`) or INT4 (`q4_0`) matrix weights.
+
+```sh
+cls quantize <input.cls> --output <output.cls> [--dtype q8_0|q4_0] [--min-elements N]
+```
+
+Rank-2 tensors with at least `--min-elements` values (default `64`) are
+quantized; norms, biases and other small tensors stay F32. Experts, metadata and
+the tokenizer are preserved. The loader dequantizes blocks to F32 before the
+forward pass, so this reduces file size and storage bandwidth, not peak runtime
+RAM. Compare `cls bench` and held-out prompt quality before using a quantized
+model as the default.
+
+```sh
+cls quantize models/N0lanV4.cls --output build/N0lanV4-q8.cls --dtype q8_0
+cls inspect build/N0lanV4-q8.cls
+```
+
+---
+
+## `cls registry`
+
+Keep a small local catalog of named model files.
+
+```sh
+cls registry list [--registry <file>]
+cls registry add <model.cls> --alias <name> [--registry <file>]
+cls registry remove --alias <name> [--registry <file>]
+```
+
+The default registry is `models/registry.tsv`. `add` fully verifies the model,
+stores an absolute path, and rejects duplicate aliases. The registry only
+records paths; it does not copy model bytes.
 
 ---
 

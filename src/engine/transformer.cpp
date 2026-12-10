@@ -1,4 +1,5 @@
 #include "cls/transformer.hpp"
+#include "cls/gpu.hpp"
 #include "cls/log.hpp"
 #include "cls/ops.hpp"
 #include "cls/util.hpp"
@@ -106,6 +107,9 @@ struct Transformer::Impl {
         std::vector<float> logits;
         std::vector<LayerCache> layers;
     } cache;
+    std::vector<std::vector<float>> inference_keys;
+    std::vector<std::vector<float>> inference_values;
+    std::size_t inference_tokens = 0;
 
     struct LoRATarget {
         std::uint32_t rank = 0;
@@ -126,6 +130,11 @@ struct Transformer::Impl {
     std::vector<std::string> active_experts;
     std::string training_expert;
 
+    GpuBackend* gpu = nullptr;
+    mutable bool gpu_ready = false;
+    mutable bool gpu_failure_warned = false;
+    std::unordered_map<const float*, std::uint64_t> gpu_matrices;
+
     Parameter& param(std::size_t i) { return params[i]; }
     const Parameter& param(std::size_t i) const { return params[i]; }
     Parameter& by_name(const std::string& name) {
@@ -139,9 +148,75 @@ struct Transformer::Impl {
         return params[it->second];
     }
 
+    bool attach_gpu(GpuBackend* backend) {
+        detach_gpu();
+        if (backend == nullptr || !backend->initialized()) return false;
+        gpu = backend;
+        std::vector<const Parameter*> matrices;
+        for (const auto& ref : layers) {
+            matrices.push_back(&param(ref.wq));
+            matrices.push_back(&param(ref.wk));
+            matrices.push_back(&param(ref.wv));
+            matrices.push_back(&param(ref.wo));
+            matrices.push_back(&param(ref.w1));
+            matrices.push_back(&param(ref.w2));
+        }
+        matrices.push_back(&param(lm_head));
+        std::size_t uploaded = 0;
+        for (const Parameter* matrix : matrices) {
+            if (matrix->shape.size() != 2) continue;
+            // Weight buffers are stored as [out, inner] even though the tensor
+            // shape records [inner, out].
+            const std::uint64_t out = matrix->shape[1];
+            const std::uint64_t inner = matrix->shape[0];
+            if (out * inner < 4096) continue;
+            std::uint64_t handle = 0;
+            std::string error;
+            if (!backend->upload_matrix(matrix->value.data(), static_cast<int>(out),
+                                        static_cast<int>(inner), handle, error)) {
+                log_warn("GPU:Offload", "upload {} failed: {}", matrix->name, error);
+                detach_gpu();
+                return false;
+            }
+            gpu_matrices[matrix->value.data()] = handle;
+            ++uploaded;
+        }
+        gpu_ready = uploaded > 0;
+        if (gpu_ready) {
+            log_info("GPU:Offload", "resident matrices={} adapter={}", uploaded, backend->adapter_name());
+        }
+        return gpu_ready;
+    }
+
+    void detach_gpu() {
+        if (gpu != nullptr) {
+            for (const auto& entry : gpu_matrices) gpu->release_matrix(entry.second);
+        }
+        gpu_matrices.clear();
+        gpu = nullptr;
+        gpu_ready = false;
+        gpu_failure_warned = false;
+    }
+
     void matmul_with_experts(const float* input, const float* weight, float* output,
                              int rows, int inner, int columns, const std::string& target_name) const {
-        ops::matmul(input, weight, output, rows, inner, columns);
+        bool projected = false;
+        if (gpu_ready && gpu != nullptr && rows >= 32) {
+            const auto handle = gpu_matrices.find(weight);
+            if (handle != gpu_matrices.end()) {
+                std::string error;
+                if (gpu->matmul_resident(handle->second, input, output, rows, columns, inner, error)) {
+                    projected = true;
+                } else {
+                    if (!gpu_failure_warned) {
+                        log_warn("GPU:Offload", "resident matmul failed, using CPU: {}", error);
+                        gpu_failure_warned = true;
+                    }
+                    gpu_ready = false;
+                }
+            }
+        }
+        if (!projected) ops::matmul(input, weight, output, rows, inner, columns);
         for (const auto& expert_name : active_experts) {
             const auto expert_it = experts.find(expert_name);
             if (expert_it == experts.end()) throw Error("active expert is not loaded: " + expert_name);
@@ -387,6 +462,86 @@ struct Transformer::Impl {
                             param(lm_head).name);
     }
 
+    std::vector<float> inference_step(int token) {
+        const int D = static_cast<int>(config.embd);
+        const int H = static_cast<int>(config.heads);
+        const int dh = D / H;
+        const int F = static_cast<int>(config.ffn);
+        const int V = static_cast<int>(config.vocab);
+        const std::size_t position = inference_tokens;
+        if (token < 0 || token >= V) throw Error("token id out of range: " + std::to_string(token));
+        if (position >= config.context) throw Error("KV cache reached the model context limit");
+        if (inference_keys.size() != config.layers || inference_values.size() != config.layers) {
+            throw Error("KV cache is not initialized; call prefill() first");
+        }
+
+        std::vector<float> x(static_cast<std::size_t>(D));
+        std::memcpy(x.data(), param(tok_emb).value.data() + static_cast<std::size_t>(token) * D,
+                    static_cast<std::size_t>(D) * sizeof(float));
+        const float scale = 1.0f / std::sqrt(static_cast<float>(dh));
+        for (std::uint32_t l = 0; l < config.layers; ++l) {
+            const auto& ref = layers[l];
+            std::vector<float> norm1(static_cast<std::size_t>(D));
+            ops::rmsnorm(x.data(), param(ref.attn_norm).value.data(), norm1.data(), 1, D, config.rms_eps);
+            std::vector<float> q(static_cast<std::size_t>(D));
+            std::vector<float> key(static_cast<std::size_t>(D));
+            std::vector<float> value(static_cast<std::size_t>(D));
+            matmul_with_experts(norm1.data(), param(ref.wq).value.data(), q.data(), 1, D, D,
+                                param(ref.wq).name);
+            matmul_with_experts(norm1.data(), param(ref.wk).value.data(), key.data(), 1, D, D,
+                                param(ref.wk).name);
+            matmul_with_experts(norm1.data(), param(ref.wv).value.data(), value.data(), 1, D, D,
+                                param(ref.wv).name);
+            ops::rope_forward(q.data(), 1, H, dh, static_cast<int>(position), config.rope_base);
+            ops::rope_forward(key.data(), 1, H, dh, static_cast<int>(position), config.rope_base);
+            auto& keys = inference_keys[l];
+            auto& values = inference_values[l];
+            keys.insert(keys.end(), key.begin(), key.end());
+            values.insert(values.end(), value.begin(), value.end());
+            std::vector<float> attention(static_cast<std::size_t>(D), 0.0f);
+            std::vector<float> probabilities(position + 1);
+            for (int h = 0; h < H; ++h) {
+                const int head_offset = h * dh;
+                const float* q_head = q.data() + head_offset;
+                float* p_head = probabilities.data();
+                for (std::size_t s = 0; s <= position; ++s) {
+                    const float* k_head = keys.data() + s * D + head_offset;
+                    p_head[s] = ops::dot(q_head, k_head, static_cast<std::size_t>(dh)) * scale;
+                }
+                ops::softmax_inplace(p_head, static_cast<int>(position + 1));
+                float* out_head = attention.data() + head_offset;
+                for (std::size_t s = 0; s <= position; ++s) {
+                    const float weight = p_head[s];
+                    const float* v_head = values.data() + s * D + head_offset;
+                    for (int j = 0; j < dh; ++j) out_head[j] += weight * v_head[j];
+                }
+            }
+            std::vector<float> attn_out(static_cast<std::size_t>(D));
+            matmul_with_experts(attention.data(), param(ref.wo).value.data(), attn_out.data(), 1, D, D,
+                                param(ref.wo).name);
+            std::vector<float> mid(static_cast<std::size_t>(D));
+            for (int i = 0; i < D; ++i) mid[i] = x[i] + attn_out[i];
+            std::vector<float> norm2(static_cast<std::size_t>(D));
+            ops::rmsnorm(mid.data(), param(ref.ffn_norm).value.data(), norm2.data(), 1, D, config.rms_eps);
+            std::vector<float> ffn_pre(static_cast<std::size_t>(F));
+            matmul_with_experts(norm2.data(), param(ref.w1).value.data(), ffn_pre.data(), 1, D, F,
+                                param(ref.w1).name);
+            std::vector<float> ffn_gelu(static_cast<std::size_t>(F));
+            ops::gelu(ffn_pre.data(), ffn_gelu.data(), ffn_gelu.size());
+            std::vector<float> mlp_out(static_cast<std::size_t>(D));
+            matmul_with_experts(ffn_gelu.data(), param(ref.w2).value.data(), mlp_out.data(), 1, F, D,
+                                param(ref.w2).name);
+            for (int i = 0; i < D; ++i) x[i] = mid[i] + mlp_out[i];
+        }
+        ++inference_tokens;
+        std::vector<float> norm_final(static_cast<std::size_t>(D));
+        ops::rmsnorm(x.data(), param(final_norm).value.data(), norm_final.data(), 1, D, config.rms_eps);
+        std::vector<float> result(static_cast<std::size_t>(V));
+        matmul_with_experts(norm_final.data(), param(lm_head).value.data(), result.data(), 1, D, V,
+                            param(lm_head).name);
+        return result;
+    }
+
     void backward(const std::vector<int>& tokens, const std::vector<float>& dlogits) {
         const int T = static_cast<int>(tokens.size());
         const int D = static_cast<int>(config.embd);
@@ -529,6 +684,18 @@ struct Transformer::Impl {
             if (parameter.grad.size() != size) parameter.grad.assign(size, 0.0f);
             if (parameter.m.size() != size) parameter.m.assign(size, 0.0f);
             if (parameter.v.size() != size) parameter.v.assign(size, 0.0f);
+        }
+        if (!training_expert.empty()) {
+            auto expert_it = experts.find(training_expert);
+            if (expert_it == experts.end()) throw Error("LoRA training expert is not loaded");
+            for (auto& [_, target] : expert_it->second.targets) {
+                if (target.grad_a.size() != target.a.size()) target.grad_a.assign(target.a.size(), 0.0f);
+                if (target.grad_b.size() != target.b.size()) target.grad_b.assign(target.b.size(), 0.0f);
+                if (target.m_a.size() != target.a.size()) target.m_a.assign(target.a.size(), 0.0f);
+                if (target.v_a.size() != target.a.size()) target.v_a.assign(target.a.size(), 0.0f);
+                if (target.m_b.size() != target.b.size()) target.m_b.assign(target.b.size(), 0.0f);
+                if (target.v_b.size() != target.b.size()) target.v_b.assign(target.b.size(), 0.0f);
+            }
         }
     }
 
@@ -804,6 +971,14 @@ void Transformer::set_active_experts(const std::vector<std::string>& names) {
     impl_->active_experts = std::move(active);
 }
 
+void Transformer::set_training_expert(std::string_view name) {
+    if (!impl_) throw Error("transformer is not initialized");
+    const std::string key(name);
+    if (!impl_->experts.count(key)) throw Error("LoRA training expert is not loaded: " + key);
+    impl_->training_expert = key;
+    impl_->active_experts.assign(1, key);
+}
+
 void Transformer::unload_lora_expert(std::string_view name) {
     if (!impl_) return;
     const std::string key(name);
@@ -822,6 +997,21 @@ std::vector<std::string> Transformer::loaded_experts() const {
     for (const auto& [name, _] : impl_->experts) names.push_back(name);
     std::sort(names.begin(), names.end());
     return names;
+}
+
+bool Transformer::attach_gpu_backend(GpuBackend* backend) {
+    if (!impl_) return false;
+    return impl_->attach_gpu(backend);
+}
+
+void Transformer::detach_gpu_backend() {
+    if (impl_) impl_->detach_gpu();
+}
+
+bool Transformer::gpu_active() const { return impl_ && impl_->gpu_ready; }
+
+std::size_t Transformer::gpu_matrix_count() const {
+    return impl_ ? impl_->gpu_matrices.size() : 0;
 }
 
 void Transformer::write(ModelWriter& writer) const {
@@ -878,6 +1068,30 @@ std::vector<float> Transformer::logits(const std::vector<int>& tokens) {
                               impl_->cache.logits.begin() + static_cast<std::ptrdiff_t>(offset + vocab));
 }
 
+std::vector<float> Transformer::prefill(const std::vector<int>& tokens) {
+    if (!impl_) throw Error("transformer is not initialized");
+    if (tokens.empty()) throw Error("cannot prefill an empty sequence");
+    if (tokens.size() > impl_->config.context) throw Error("prefill exceeds model context");
+    reset_kv_cache();
+    impl_->inference_keys.resize(impl_->config.layers);
+    impl_->inference_values.resize(impl_->config.layers);
+    std::vector<float> result;
+    for (const int token : tokens) result = impl_->inference_step(token);
+    return result;
+}
+
+std::vector<float> Transformer::decode_token(int token) {
+    if (!impl_) throw Error("transformer is not initialized");
+    return impl_->inference_step(token);
+}
+
+void Transformer::reset_kv_cache() {
+    if (!impl_) throw Error("transformer is not initialized");
+    impl_->inference_keys.clear();
+    impl_->inference_values.clear();
+    impl_->inference_tokens = 0;
+}
+
 std::vector<float> Transformer::all_logits(const std::vector<int>& tokens) {
     impl_->forward(tokens);
     return impl_->cache.logits;
@@ -885,6 +1099,8 @@ std::vector<float> Transformer::all_logits(const std::vector<int>& tokens) {
 
 float Transformer::train_batch(const std::vector<std::vector<int>>& sequences, float learning_rate,
                                int step, float grad_clip, float weight_decay) {
+    // Host weights are about to change, so resident GPU copies must be dropped.
+    impl_->detach_gpu();
     if (!impl_->active_experts.empty() && impl_->training_expert.empty()) {
         throw Error("cannot train Core while LoRA experts are active");
     }

@@ -301,6 +301,44 @@ std::vector<float> ModelFile::tensor_as_f32(std::string_view name) const {
     } else if (tensor->dtype == DType::BF16) {
         const auto* source = reinterpret_cast<const std::uint16_t*>(tensor->data);
         for (std::uint64_t i = 0; i < count; ++i) out[i] = bf16_to_float(source[i]);
+    } else if (tensor->dtype == DType::Q8_0) {
+        // 32 values per block: fp16 scale followed by 32 signed int8 values.
+        const std::uint64_t blocks = (count + 31) / 32;
+        const auto* source = tensor->data;
+        std::uint64_t written = 0;
+        for (std::uint64_t block = 0; block < blocks; ++block) {
+            std::uint16_t scale_bits = 0;
+            std::memcpy(&scale_bits, source, sizeof(scale_bits));
+            const float scale = half_to_float(scale_bits);
+            source += sizeof(scale_bits);
+            const auto* values = reinterpret_cast<const std::int8_t*>(source);
+            for (int i = 0; i < 32 && written < count; ++i, ++written) {
+                out[written] = static_cast<float>(values[i]) * scale;
+            }
+            source += 32;
+        }
+    } else if (tensor->dtype == DType::Q4_0) {
+        // 32 values per block: fp16 scale followed by 16 packed signed nibbles.
+        const std::uint64_t blocks = (count + 31) / 32;
+        const auto* source = tensor->data;
+        std::uint64_t written = 0;
+        for (std::uint64_t block = 0; block < blocks; ++block) {
+            std::uint16_t scale_bits = 0;
+            std::memcpy(&scale_bits, source, sizeof(scale_bits));
+            const float scale = half_to_float(scale_bits);
+            source += sizeof(scale_bits);
+            for (int i = 0; i < 16 && written < count; ++i, ++written) {
+                const std::uint8_t packed = source[i];
+                const int low = packed & 0x0F;
+                const int high = (packed >> 4) & 0x0F;
+                out[written] = static_cast<float>(low <= 7 ? low : low - 16) * scale;
+                if (written + 1 < count) {
+                    ++written;
+                    out[written] = static_cast<float>(high <= 7 ? high : high - 16) * scale;
+                }
+            }
+            source += 16;
+        }
     } else {
         throw Error("tensor '" + tensor->name + "' uses " + dtype_name(tensor->dtype) +
                     ", which is not supported by this build yet");

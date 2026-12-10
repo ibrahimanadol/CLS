@@ -14,15 +14,23 @@ Scope: model architecture, dataset split, router, runtime, SDK, CLI, hardware
   checkpoints with legacy transposed FFN/output-head shape metadata remain
   loadable.
 - **M2 - first router:** deterministic keyword routing is available with
-  `--expert auto`; missing experts fall back to Core. A learned classifier and
-  confidence calibration are not implemented.
-- **M3 - resident runtime:** Core remains loaded while a single selected LoRA
-  expert is loaded on demand. A weights-only RAM lower-bound check is available
-  through `--ram-budget`; it is not a hard process-RSS limit. Chat accepts an
-  explicit system prompt and trims complete turns.
-- **Remaining:** LoRA adapter training, multi-expert packaging/LRU cache,
-  process-level RAM accounting, learned routing and calibration, SDK expert
-  controls, and the larger parameter/context/vocabulary profiles.
+  `--expert auto`. `route_prompt()` reports a confidence and reason, and the CLI
+  logs both; low-confidence turns fall back to Core. A learned classifier is
+  still future work.
+- **M3 - resident runtime:** Core remains loaded while LoRA experts are loaded
+  on demand. `--max-experts` keeps an LRU cache of adapters, `--ram-budget`
+  applies a weights-only lower-bound check (not a hard process-RSS limit), and
+  chat accepts an explicit system prompt and trims complete turns.
+- **M4 - expert training and learning:** `cls train` creates or updates LoRA
+  experts with frozen Core, and `cls learn` wraps an update with a before/after
+  held-out quality gate. Optimizer state is still not serialized.
+- **M5 - runtime performance:** incremental KV cache (prefill + decode),
+  row-parallel matrix kernels (`--threads`), Q8_0/Q4_0 storage with `cls
+  quantize`, resident-weight GPU linear layers (`--backend gpu`), `cls eval`,
+  `cls benchmark`, `cls bench`, and `cls registry` are implemented.
+- **Remaining:** process-level RAM accounting, learned routing and calibration,
+  SDK expert controls, full GPU attention/KV offload, learning-rate/training
+  state serialization, and the larger parameter/context/vocabulary profiles.
 
 ## 1. Goal
 

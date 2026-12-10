@@ -40,13 +40,18 @@ runtime → model → context → session → generate
 | Persistent D3D12 compute backend (matmul + self-test) | Implemented |
 | C ABI shared library and static library | Implemented |
 | CPU model inference in the SDK | Implemented |
-| GPU layer offload for full inference | Not yet; CPU is the inference path |
-| KV cache / batched inference / multi-threaded training | Not yet |
-| Q8/Q4 weight storage | Not yet (F16/BF16 can be read and converted) |
+| LoRA experts, router, LRU expert manager | Implemented |
+| Incremental KV cache (prefill + decode) | Implemented |
+| Q8_0/Q4_0 weight storage and `cls quantize` | Implemented; loader dequantizes to F32 |
+| Multithreaded matrix kernels (`--threads N`) | Implemented; batch/decode parallelism is future work |
+| Resident-weight GPU linear layers (`--backend gpu`) | Implemented; attention and KV cache stay on CPU |
+| Continuous learning (`cls learn`) | Implemented with a before/after quality gate |
+| Model registry and held-out evaluation | Implemented (`cls registry`, `cls eval`, `cls benchmark`) |
 
-The D3D12 backend is real and verified by `cls doctor --gpu-test`, but it is a
-compute-backend milestone, not a full GPU inference engine. Model execution in
-this version is CPU-only.
+The D3D12 backend is verified by `cls doctor --gpu-test`. Inference offload
+uploads the attention/FFN/LM-head weight matrices once and runs those matmuls on
+the GPU; attention, normalization and sampling remain on the CPU. It is not a
+full GPU graph executor yet. Without a usable device the CLI falls back to CPU.
 
 ## Requirements
 
@@ -325,10 +330,13 @@ experiments can be studied or converted later.
 
 ## Roadmap
 
-- M2: KV cache, batched prefill, multi-threaded matmul, Q8/Q4 storage.
-- M3: GPU tensor residency and layer offload for full inference, not just matmul.
+- M2: KV cache, batched prefill, multi-threaded matmul, Q8/Q4 storage. **Done.**
+- M3: resident GPU weight cache and linear-layer offload. **Partial:** attention
+  and the KV cache are still CPU-side.
 - M4: ABI hardening, packaging, more language bindings, streaming API polish.
 - M5: continual-learning expert training, routing and checkpoint merging.
+  **Partial:** `cls learn` updates one expert at a time with a quality gate;
+  checkpoint merging is future work.
 
 The detailed next-generation plan (core-resident model, on-demand experts,
 chat/system-prompt layer, and the parameter/context/vocabulary/hardware
@@ -338,11 +346,15 @@ upgrades) is in [`docs/plan.md`](docs/plan.md).
 
 - The model is intentionally small. Quality depends on data, model size and
   compute; this is a runtime project, not a pretrained model distribution.
-- No KV cache means decode cost grows with context length.
-- GPU inference is not implemented. `--backend gpu` is honest about falling
-  back to CPU for `run`.
-- F32 is the only tensor type written by the model writer. F16/BF16 are read
-  and converted; Q8/Q4 are rejected.
+- Decode still scales with context length because attention reads the KV cache
+  linearly; the cache removes recomputation, not the linear attention cost.
+- GPU offload covers linear projections only. Attention, normalization and
+  sampling run on the CPU, and per-call upload/readback latency makes tiny
+  models faster on the CPU.
+- Q8/Q4 models are dequantized to F32 before compute, so quantization reduces
+  file size and storage bandwidth, not peak runtime RAM.
+- Multithreading parallelizes rows of large matrix operations; it does not run
+  several training samples or decode steps concurrently.
 - Training state (Adam moments, optimizer step, RNG) is not serialized.
 - FNV-1a is a fast integrity check, not a cryptographic signature.
 - The format and ABI are versioned, but the project is still pre-2.0; breaking

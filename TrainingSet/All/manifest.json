@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "description": "Dataset catalog for full Core+Chat runs and isolated domain experts. Paths are relative to TrainingSet; sources are referenced, never copied into All.",
+  "full_run": ["core", "chat"],
+  "datasets": {
+    "core": {
+      "path": "Core",
+      "kind": "prose",
+      "evaluation": "whole-file"
+    },
+    "chat": {
+      "path": "Chat",
+      "kind": "user-assistant",
+      "evaluation": "whole-example"
+    }
+  },
+  "experts": {
+    "english": {
+      "sources": ["Core/English", "Core/Wikipedia/English"]
+    },
+    "mathematics": {
+      "sources": ["Core/Mathematics", "Core/Wikipedia/Mathematics"]
+    },
+    "health": {
+      "sources": ["Core/Health", "Core/Wikipedia/Health"]
+    },
+    "daily_life": {
+      "sources": ["Core/DailyLife"]
+    },
+    "world": {
+      "sources": [
+        "Core/World",
+        "Core/Wikipedia/Geography",
+        "Core/Wikipedia/History",
+        "Core/Wikipedia/Science",
+        "Core/Wikipedia/Technology"
+      ]
+    },
+    "social": {
+      "sources": ["Core/Social", "Core/Wikipedia/Society"]
+    },
+    "safety": {
+      "sources": ["Core/Safety"]
+    },
+    "thinking": {
+      "sources": ["Core/Thinking"]
+    }
+  }
+}

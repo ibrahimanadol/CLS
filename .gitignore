@@ -12,4 +12,5 @@
 *.ilk
 *.cls.tmp
 *.cls
+/models/logs/
 CMakeUserPresets.json

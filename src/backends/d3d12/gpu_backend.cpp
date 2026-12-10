@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -93,6 +94,14 @@ struct GpuBackend::Impl {
     Buffer device_b;
     Buffer device_c;
     Buffer readback;
+
+    struct Resident {
+        Buffer buffer;
+        int rows = 0;
+        int cols = 0;
+    };
+    std::unordered_map<std::uint64_t, Resident> resident;
+    std::uint64_t next_handle = 1;
 
     HANDLE fence_event = nullptr;
     std::uint64_t fence_value = 0;
@@ -382,6 +391,133 @@ struct GpuBackend::Impl {
         readback.resource->Unmap(0, nullptr);
         return true;
     }
+
+    bool upload_matrix(const float* data, int rows, int cols, std::uint64_t& handle,
+                       std::string& error) {
+        if (!ready) {
+            error = "GPU backend is not initialized";
+            return false;
+        }
+        if (rows <= 0 || cols <= 0) {
+            error = "matrix dimensions must be positive";
+            return false;
+        }
+        if (!wait_idle(error)) return false;
+        const std::uint64_t bytes =
+            static_cast<std::uint64_t>(rows) * static_cast<std::uint64_t>(cols) * sizeof(float);
+
+        Resident entry;
+        entry.rows = rows;
+        entry.cols = cols;
+        if (!create_buffer(entry.buffer, bytes, D3D12_HEAP_TYPE_DEFAULT,
+                           D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_FLAG_NONE, error))
+            return false;
+        if (!create_buffer(upload_b, bytes, D3D12_HEAP_TYPE_UPLOAD,
+                           D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE, error))
+            return false;
+
+        void* mapped = nullptr;
+        if (!check(upload_b.resource->Map(0, nullptr, &mapped), "Map(upload_b)", error)) return false;
+        std::memcpy(mapped, data, static_cast<std::size_t>(bytes));
+        upload_b.resource->Unmap(0, nullptr);
+
+        if (!check(allocator->Reset(), "Allocator::Reset", error)) return false;
+        if (!check(command_list->Reset(allocator.Get(), pipeline.Get()), "CommandList::Reset", error))
+            return false;
+        transition(entry.buffer, D3D12_RESOURCE_STATE_COPY_DEST);
+        command_list->CopyBufferRegion(entry.buffer.resource.Get(), 0, upload_b.resource.Get(), 0, bytes);
+        transition(entry.buffer, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        if (!submit(error)) return false;
+
+        handle = next_handle++;
+        resident.emplace(handle, std::move(entry));
+        return true;
+    }
+
+    bool matmul_resident(std::uint64_t handle, const float* a, float* c, int m, int n, int k,
+                         std::string& error) {
+        if (!ready) {
+            error = "GPU backend is not initialized";
+            return false;
+        }
+        const auto it = resident.find(handle);
+        if (it == resident.end()) {
+            error = "unknown resident matrix handle";
+            return false;
+        }
+        if (m <= 0 || n <= 0 || k <= 0) {
+            error = "matmul dimensions must be positive";
+            return false;
+        }
+        if (it->second.rows != n || it->second.cols != k) {
+            error = "resident matrix does not match the requested shape";
+            return false;
+        }
+        if (!wait_idle(error)) return false;
+
+        const std::uint64_t a_bytes = static_cast<std::uint64_t>(m) * k * sizeof(float);
+        const std::uint64_t c_bytes = static_cast<std::uint64_t>(m) * n * sizeof(float);
+        if (!create_buffer(upload_a, a_bytes, D3D12_HEAP_TYPE_UPLOAD,
+                           D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE, error))
+            return false;
+        if (!create_buffer(device_a, a_bytes, D3D12_HEAP_TYPE_DEFAULT,
+                           D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_FLAG_NONE, error))
+            return false;
+        if (!create_buffer(device_c, c_bytes, D3D12_HEAP_TYPE_DEFAULT,
+                           D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+                           error))
+            return false;
+        if (!create_buffer(readback, c_bytes, D3D12_HEAP_TYPE_READBACK,
+                           D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE, error))
+            return false;
+
+        void* mapped = nullptr;
+        if (!check(upload_a.resource->Map(0, nullptr, &mapped), "Map(upload_a)", error)) return false;
+        std::memcpy(mapped, a, static_cast<std::size_t>(a_bytes));
+        upload_a.resource->Unmap(0, nullptr);
+
+        if (!check(allocator->Reset(), "Allocator::Reset", error)) return false;
+        if (!check(command_list->Reset(allocator.Get(), pipeline.Get()), "CommandList::Reset", error))
+            return false;
+
+        transition(device_a, D3D12_RESOURCE_STATE_COPY_DEST);
+        command_list->CopyBufferRegion(device_a.resource.Get(), 0, upload_a.resource.Get(), 0, a_bytes);
+        transition(device_a, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        transition(device_c, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+
+        command_list->SetComputeRootSignature(root_signature.Get());
+        command_list->SetPipelineState(pipeline.Get());
+        const std::uint32_t dimensions[3] = {static_cast<std::uint32_t>(m),
+                                             static_cast<std::uint32_t>(n),
+                                             static_cast<std::uint32_t>(k)};
+        command_list->SetComputeRoot32BitConstants(0, 3, dimensions, 0);
+        command_list->SetComputeRootShaderResourceView(1, device_a.resource->GetGPUVirtualAddress());
+        command_list->SetComputeRootShaderResourceView(2,
+                                                       it->second.buffer.resource->GetGPUVirtualAddress());
+        command_list->SetComputeRootUnorderedAccessView(3, device_c.resource->GetGPUVirtualAddress());
+        command_list->Dispatch((static_cast<UINT>(n) + 15) / 16, (static_cast<UINT>(m) + 15) / 16, 1);
+
+        transition(device_c, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        command_list->CopyBufferRegion(readback.resource.Get(), 0, device_c.resource.Get(), 0, c_bytes);
+        if (!submit(error)) return false;
+
+        if (!check(readback.resource->Map(0, nullptr, &mapped), "Map(readback)", error)) return false;
+        std::memcpy(c, mapped, static_cast<std::size_t>(c_bytes));
+        readback.resource->Unmap(0, nullptr);
+        return true;
+    }
+
+    void release_matrix(std::uint64_t handle) {
+        std::string ignored;
+        wait_idle(ignored);
+        resident.erase(handle);
+    }
+
+    void release_matrices() {
+        std::string ignored;
+        wait_idle(ignored);
+        resident.clear();
+    }
 };
 
 GpuBackend::GpuBackend() : impl_(std::make_unique<Impl>()) {}
@@ -396,6 +532,20 @@ bool GpuBackend::matmul(const float* a, const float* b, float* c, int m, int n, 
                         std::string& error) {
     return impl_->matmul(a, b, c, m, n, k, error);
 }
+
+bool GpuBackend::upload_matrix(const float* data, int rows, int cols, std::uint64_t& handle,
+                               std::string& error) {
+    return impl_->upload_matrix(data, rows, cols, handle, error);
+}
+
+bool GpuBackend::matmul_resident(std::uint64_t handle, const float* a, float* c, int m, int n,
+                                 int k, std::string& error) {
+    return impl_->matmul_resident(handle, a, c, m, n, k, error);
+}
+
+void GpuBackend::release_matrix(std::uint64_t handle) { impl_->release_matrix(handle); }
+
+void GpuBackend::release_matrices() { impl_->release_matrices(); }
 
 bool GpuBackend::self_test(std::string& error) {
     if (!initialize(error)) return false;
@@ -477,6 +627,17 @@ bool GpuBackend::matmul(const float*, const float*, float*, int, int, int, std::
     error = "this build has no D3D12 backend";
     return false;
 }
+bool GpuBackend::upload_matrix(const float*, int, int, std::uint64_t&, std::string& error) {
+    error = "this build has no D3D12 backend";
+    return false;
+}
+bool GpuBackend::matmul_resident(std::uint64_t, const float*, float*, int, int, int,
+                                 std::string& error) {
+    error = "this build has no D3D12 backend";
+    return false;
+}
+void GpuBackend::release_matrix(std::uint64_t) {}
+void GpuBackend::release_matrices() {}
 bool GpuBackend::self_test(std::string& error) {
     error = "this build has no D3D12 backend";
     return false;

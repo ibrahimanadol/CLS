@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -24,6 +25,16 @@ public:
 
     // C[m, n] = A[m, k] * B[n, k]^T, matching the CPU matmul layout.
     bool matmul(const float* a, const float* b, float* c, int m, int n, int k, std::string& error);
+
+    // Inference helpers. A weight matrix (rows x cols, row-major) is uploaded
+    // once and reused by matmul_resident(), which avoids re-sending weights on
+    // every token or layer.
+    bool upload_matrix(const float* data, int rows, int cols, std::uint64_t& handle,
+                       std::string& error);
+    bool matmul_resident(std::uint64_t handle, const float* a, float* c, int m, int n, int k,
+                         std::string& error);
+    void release_matrix(std::uint64_t handle);
+    void release_matrices();
 
     // Runs a small reference matmul and compares the output against a CPU
     // computation. Used by `cls doctor --gpu-test`.
